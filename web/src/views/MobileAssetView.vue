@@ -79,7 +79,7 @@
               type="primary"
               size="large"
               :loading="submitting"
-              style="width: 100%; background: #0f1f38; border-color: #0f1f38"
+              style="width: 100%; height: 44px; border-radius: 12px"
               @click="submitTicket"
             >
               提交报修工单
@@ -177,23 +177,41 @@ onMounted(loadAsset);
 <style scoped>
 .mobile-shell {
   min-height: 100vh;
-  background: #f4f6f9;
+  background: var(--ops-bg);
 }
 
 .m-header {
-  background: #0f1f38;
+  position: relative;
+  overflow: hidden;
+  background: #0b0b1f;
   color: #fff;
-  padding: 14px 16px;
+  padding: 18px 18px 40px;
   display: flex;
   align-items: center;
   gap: 12px;
 }
+.m-header::before {
+  content: '';
+  position: absolute;
+  width: 320px;
+  height: 320px;
+  right: -120px;
+  top: -180px;
+  border-radius: 50%;
+  background: #6366f1;
+  filter: blur(70px);
+  opacity: 0.7;
+}
+.m-header > * {
+  position: relative;
+}
 
 .m-logo {
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  background: #b91c1c;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: var(--ops-gradient);
+  box-shadow: 0 8px 20px -6px rgba(99, 102, 241, 0.8);
   font-weight: 700;
   display: flex;
   align-items: center;
@@ -212,9 +230,10 @@ onMounted(loadAsset);
 }
 
 .m-main {
+  position: relative;
   max-width: 560px;
-  margin: 0 auto;
-  padding: 14px;
+  margin: -26px auto 0;
+  padding: 0 14px 24px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -222,9 +241,10 @@ onMounted(loadAsset);
 
 .m-card {
   background: #fff;
-  border: 1px solid #e5e9f0;
-  border-radius: 12px;
-  padding: 16px;
+  border: 1px solid var(--ops-border);
+  border-radius: 18px;
+  padding: 18px;
+  box-shadow: var(--ops-shadow-md);
 }
 
 .m-card-head {
@@ -236,13 +256,14 @@ onMounted(loadAsset);
 .m-code {
   font-size: 13px;
   font-weight: 600;
-  color: #1d4ed8;
+  color: var(--ops-primary);
 }
 
 .m-asset-name {
   margin: 8px 0 12px;
-  font-size: 18px;
-  color: #0f1f38;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  color: var(--ops-text);
 }
 
 .m-meta-grid {
@@ -259,7 +280,7 @@ onMounted(loadAsset);
 
 .m-form-title {
   margin: 0 0 12px;
-  font-size: 15px;
-  color: #0f1f38;
+  font-size: 16px;
+  color: var(--ops-text);
 }
 </style>

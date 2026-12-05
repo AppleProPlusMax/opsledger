@@ -178,10 +178,21 @@ onMounted(loadArticles);
   align-items: center;
 }
 
+.kb-card {
+  display: flex;
+  flex-direction: column;
+}
+.kb-card:hover {
+  box-shadow: var(--ops-shadow-md);
+  border-color: var(--ops-border-strong);
+}
+
 .kb-title {
-  margin: 10px 0 6px;
-  font-size: 16px;
-  color: var(--ops-navy);
+  margin: 12px 0 6px;
+  font-size: 16.5px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--ops-text);
 }
 
 .kb-summary {
@@ -196,15 +207,17 @@ onMounted(loadArticles);
   font-family: inherit;
   font-size: 13px;
   line-height: 1.65;
-  background: #f8fafc;
-  padding: 12px;
-  border-radius: 8px;
-  border: 1px solid #e2e8f0;
-  color: #1e293b;
+  background: #fafbfc;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--ops-border);
+  border-left: 3px solid #a5b4fc;
+  color: var(--ops-text-2);
+  flex: 1;
 }
 
 .kb-foot {
-  margin-top: 10px;
+  margin-top: 12px;
   display: flex;
   justify-content: space-between;
   font-size: 12px;

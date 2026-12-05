@@ -2,72 +2,80 @@
   <div>
     <div class="ops-page-header">
       <div>
-        <h2 class="ops-page-title">运维总览大屏</h2>
-        <p class="ops-page-subtitle">实时汇聚服务器健康度、安全基线合规分、固定资产质保预警与工单处理进度</p>
+        <h2 class="ops-page-title">{{ greeting }}，管理员</h2>
+        <p class="ops-page-subtitle">实时汇聚服务器健康度、安全基线合规分、固定资产质保预警与工单处理进度 · 每 15 秒自动刷新</p>
       </div>
       <div style="display: flex; gap: 10px">
-        <el-button @click="loadData" :loading="loading">
-          <el-icon style="margin-right: 4px"><Refresh /></el-icon>刷新数据
-        </el-button>
-        <el-button type="primary" @click="$router.push('/hosts')">主机监控详情</el-button>
+        <el-button :loading="loading" icon="Refresh" @click="loadData">刷新</el-button>
+        <el-button type="primary" icon="Monitor" @click="$router.push('/hosts')">主机监控</el-button>
       </div>
     </div>
 
     <div class="kpi-grid">
       <div class="kpi-card">
-        <div class="kpi-label">
-          <span>在线监控主机</span>
-          <el-tag size="small" type="success">{{ kpis.onlineHosts }}/{{ kpis.totalHosts }}</el-tag>
+        <div class="kpi-top">
+          <span class="kpi-icon" style="--c: #6366f1; --bg: #eef2ff"><el-icon><Monitor /></el-icon></span>
+          <el-tag size="small" type="success">{{ kpis.onlineHosts }}/{{ kpis.totalHosts }} 在线</el-tag>
         </div>
-        <div class="kpi-value">{{ kpis.onlineHosts }} 台</div>
-        <div class="kpi-foot">平均 CPU {{ kpis.avgCpu }}% · 内存 {{ kpis.avgMem }}%</div>
+        <div class="kpi-label">在线监控主机</div>
+        <div class="kpi-value">{{ kpis.onlineHosts }}<span class="unit">台</span></div>
+        <div class="kpi-foot">CPU {{ kpis.avgCpu }}% · 内存 {{ kpis.avgMem }}%</div>
       </div>
 
       <div class="kpi-card">
-        <div class="kpi-label">
-          <span>安全基线合规分</span>
+        <div class="kpi-top">
+          <span class="kpi-icon" style="--c: #10b981; --bg: #ecfdf5"><el-icon><Lock /></el-icon></span>
           <el-tag size="small" :type="kpis.complianceScore >= 80 ? 'success' : 'warning'">
             {{ kpis.baselinePass }}/{{ kpis.baselineTotal }} 达标
           </el-tag>
         </div>
-        <div class="kpi-value" :style="{ color: kpis.complianceScore >= 80 ? '#15803d' : '#b45309' }">
-          {{ kpis.complianceScore }}%
+        <div class="kpi-label">安全基线合规分</div>
+        <div class="kpi-value" :style="{ color: kpis.complianceScore >= 80 ? '#059669' : '#d97706' }">
+          {{ kpis.complianceScore }}<span class="unit">%</span>
         </div>
-        <div class="kpi-foot">遵循最小权限与等保 2.0 基线</div>
+        <div class="mini-bar">
+          <span
+            :style="{
+              width: kpis.complianceScore + '%',
+              background: kpis.complianceScore >= 80 ? '#10b981' : '#f59e0b'
+            }"
+          ></span>
+        </div>
       </div>
 
       <div class="kpi-card">
-        <div class="kpi-label">
-          <span>电子固定资产</span>
+        <div class="kpi-top">
+          <span class="kpi-icon" style="--c: #0891b2; --bg: #ecfeff"><el-icon><Box /></el-icon></span>
           <el-tag v-if="kpis.warrantyExpiring + kpis.warrantyExpired > 0" size="small" type="warning">
             {{ kpis.warrantyExpiring + kpis.warrantyExpired }} 项预警
           </el-tag>
         </div>
-        <div class="kpi-value">{{ kpis.totalAssets }} 台</div>
+        <div class="kpi-label">电子固定资产</div>
+        <div class="kpi-value">{{ kpis.totalAssets }}<span class="unit">台</span></div>
         <div class="kpi-foot">
-          过保 {{ kpis.warrantyExpired }} · 90天到期 {{ kpis.warrantyExpiring }} · 维修 {{ kpis.repairingAssets }}
+          过保 {{ kpis.warrantyExpired }} · 将到期 {{ kpis.warrantyExpiring }} · 维修 {{ kpis.repairingAssets }}
         </div>
       </div>
 
       <div class="kpi-card">
-        <div class="kpi-label">
-          <span>待处理 IT 工单</span>
-          <el-tag v-if="kpis.urgentTickets > 0" size="small" type="danger">
-            {{ kpis.urgentTickets }} 项高优
-          </el-tag>
+        <div class="kpi-top">
+          <span class="kpi-icon" style="--c: #f43f5e; --bg: #fff1f2"><el-icon><Tickets /></el-icon></span>
+          <el-tag v-if="kpis.urgentTickets > 0" size="small" type="danger">{{ kpis.urgentTickets }} 项高优</el-tag>
         </div>
-        <div class="kpi-value">{{ kpis.openTickets }} 单</div>
+        <div class="kpi-label">待处理 IT 工单</div>
+        <div class="kpi-value">{{ kpis.openTickets }}<span class="unit">单</span></div>
         <div class="kpi-foot">含扫码报修与内部业务支持</div>
       </div>
 
       <div class="kpi-card">
-        <div class="kpi-label">
-          <span>最近机房巡检</span>
+        <div class="kpi-top">
+          <span class="kpi-icon" style="--c: #f59e0b; --bg: #fffbeb"><el-icon><Odometer /></el-icon></span>
           <el-tag size="small" :type="latestInspection?.result === '正常' ? 'success' : 'warning'">
             {{ latestInspection?.result || '待记录' }}
           </el-tag>
         </div>
-        <div class="kpi-value" style="font-size: 20px">
+        <div class="kpi-label">最近机房巡检</div>
+        <div class="kpi-value" style="font-size: 22px">
           {{ latestInspection ? `${latestInspection.temperature}℃ / ${latestInspection.humidity}%` : '--' }}
         </div>
         <div class="kpi-foot">
@@ -83,7 +91,7 @@
             <div class="card-title">主机 CPU / 内存实时趋势</div>
             <div class="card-desc">支持切换查看本机实时采样与各监控节点历史负载</div>
           </div>
-          <el-select v-model="selectedHostId" size="small" style="width: 240px" @change="loadHostChart">
+          <el-select v-model="selectedHostId" style="width: 280px" @change="loadHostChart">
             <el-option v-for="h in hosts" :key="h.id" :label="h.name" :value="h.id" />
           </el-select>
         </div>
@@ -94,32 +102,33 @@
         <div class="card-head">
           <div>
             <div class="card-title">实时告警动态</div>
-            <div class="card-desc">超出 CPU / 内存 / 磁盘阈值自动触发记录</div>
+            <div class="card-desc">超出阈值自动触发记录</div>
           </div>
           <el-button link type="primary" @click="$router.push('/hosts')">配置阈值</el-button>
         </div>
 
-        <el-empty v-if="recentAlerts.length === 0" description="当前系统运行平稳，暂无告警" :image-size="68" />
+        <div v-if="recentAlerts.length === 0" class="empty-ok">
+          <span class="ok-icon"><el-icon :size="22"><CircleCheck /></el-icon></span>
+          <div class="ok-title">一切运行平稳</div>
+          <div class="ok-desc">当前没有未处理的告警</div>
+        </div>
         <div v-else class="alert-list">
-          <div v-for="a in recentAlerts" :key="a.id" class="alert-row">
+          <div v-for="a in recentAlerts" :key="a.id" class="alert-row" :class="{ open: a.status === 'open' }">
+            <span class="alert-dot"></span>
             <div class="alert-main">
-              <div style="display: flex; align-items: center; gap: 6px">
-                <el-tag size="small" :type="a.status === 'open' ? 'danger' : 'info'">
-                  {{ a.status === 'open' ? '告警中' : '已恢复' }}
-                </el-tag>
+              <div class="alert-head">
                 <span class="alert-host">{{ a.host_name }}</span>
+                <span class="alert-state">{{ a.status === 'open' ? '告警中' : '已恢复' }}</span>
               </div>
               <div class="alert-msg">{{ a.message }}</div>
             </div>
-            <el-button v-if="a.status === 'open'" size="small" plain @click="resolveAlert(a.id)">
-              确认
-            </el-button>
+            <el-button v-if="a.status === 'open'" size="small" round @click="resolveAlert(a.id)">确认</el-button>
           </div>
         </div>
       </div>
     </div>
 
-    <div class="ops-card" style="margin-top: 16px">
+    <div class="ops-card" style="margin-top: 18px">
       <div class="card-head">
         <div>
           <div class="card-title">高优先级 IT 支持与报修工单</div>
@@ -128,8 +137,12 @@
         <el-button link type="primary" @click="$router.push('/tickets')">查看全部工单</el-button>
       </div>
 
-      <el-table :data="recentTickets" size="small" stripe>
-        <el-table-column prop="ticket_no" label="工单编号" width="150" />
+      <el-table :data="recentTickets">
+        <el-table-column label="工单编号" width="160">
+          <template #default="{ row }">
+            <span class="mono ticket-no">{{ row.ticket_no }}</span>
+          </template>
+        </el-table-column>
         <el-table-column label="优先级" width="95">
           <template #default="{ row }">
             <el-tag size="small" :type="priorityType(row.priority)">
@@ -140,11 +153,11 @@
         <el-table-column prop="title" label="故障描述" min-width="240" show-overflow-tooltip />
         <el-table-column prop="department" label="报修部门" width="120" />
         <el-table-column prop="reporter" label="报修人" width="90" />
-        <el-table-column label="状态" width="100">
+        <el-table-column label="状态" width="110">
           <template #default="{ row }">
-            <el-tag size="small" effect="plain" :type="row.status === 'in_progress' ? 'warning' : 'danger'">
-              {{ row.status === 'in_progress' ? '处理中' : '待接单' }}
-            </el-tag>
+            <span class="status-chip" :class="row.status === 'in_progress' ? 'doing' : 'todo'">
+              <i></i>{{ row.status === 'in_progress' ? '处理中' : '待接单' }}
+            </span>
           </template>
         </el-table-column>
       </el-table>
@@ -153,7 +166,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import * as echarts from 'echarts';
 import { ElMessage } from 'element-plus';
 import { apiRequest } from '@/utils/api';
@@ -217,6 +230,33 @@ const chartEl = ref<HTMLElement | null>(null);
 let chartInstance: echarts.ECharts | null = null;
 let refreshTimer: number | null = null;
 
+const greeting = computed(() => {
+  const h = new Date().getHours();
+  if (h < 6) return '夜深了';
+  if (h < 12) return '早上好';
+  if (h < 14) return '中午好';
+  if (h < 18) return '下午好';
+  return '晚上好';
+});
+
+function areaSeries(name: string, color: string, data: number[]) {
+  return {
+    name,
+    type: 'line',
+    smooth: true,
+    showSymbol: false,
+    data,
+    lineStyle: { width: 2.5, color },
+    itemStyle: { color },
+    areaStyle: {
+      color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+        { offset: 0, color: color + '38' },
+        { offset: 1, color: color + '00' }
+      ])
+    }
+  };
+}
+
 function priorityLabel(p: string) {
   return ({ urgent: '紧急', high: '高优', normal: '常规', low: '低' } as Record<string, string>)[p] || p;
 }
@@ -235,33 +275,43 @@ async function loadHostChart() {
   }
   const labels = res.metrics.map((m) => m.recorded_at.slice(11, 19));
   chartInstance.setOption({
-    tooltip: { trigger: 'axis' },
-    legend: { data: ['CPU %', '内存 %', '磁盘 %'], bottom: 0 },
-    grid: { top: 20, left: 42, right: 16, bottom: 38 },
-    xAxis: { type: 'category', data: labels, boundaryGap: false },
-    yAxis: { type: 'value', max: 100, axisLabel: { formatter: '{value}%' } },
+    textStyle: { fontFamily: 'inherit' },
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: 'rgba(15,23,42,0.92)',
+      borderWidth: 0,
+      padding: [8, 12],
+      textStyle: { color: '#fff', fontSize: 12 },
+      axisPointer: { type: 'line', lineStyle: { color: '#c7d2fe' } }
+    },
+    legend: {
+      data: ['CPU %', '内存 %', '磁盘 %'],
+      top: 0,
+      right: 0,
+      icon: 'roundRect',
+      itemWidth: 10,
+      itemHeight: 10,
+      textStyle: { color: '#64748b' }
+    },
+    grid: { top: 36, left: 40, right: 12, bottom: 24 },
+    xAxis: {
+      type: 'category',
+      data: labels,
+      boundaryGap: false,
+      axisLine: { lineStyle: { color: '#e2e8f0' } },
+      axisTick: { show: false },
+      axisLabel: { color: '#94a3b8' }
+    },
+    yAxis: {
+      type: 'value',
+      max: 100,
+      axisLabel: { formatter: '{value}%', color: '#94a3b8' },
+      splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } }
+    },
     series: [
-      {
-        name: 'CPU %',
-        type: 'line',
-        smooth: true,
-        data: res.metrics.map((m) => m.cpu_usage),
-        itemStyle: { color: '#1d4ed8' }
-      },
-      {
-        name: '内存 %',
-        type: 'line',
-        smooth: true,
-        data: res.metrics.map((m) => m.mem_usage),
-        itemStyle: { color: '#15803d' }
-      },
-      {
-        name: '磁盘 %',
-        type: 'line',
-        smooth: true,
-        data: res.metrics.map((m) => m.disk_usage),
-        itemStyle: { color: '#b45309' }
-      }
+      areaSeries('CPU %', '#6366f1', res.metrics.map((m) => m.cpu_usage)),
+      areaSeries('内存 %', '#06b6d4', res.metrics.map((m) => m.mem_usage)),
+      areaSeries('磁盘 %', '#f59e0b', res.metrics.map((m) => m.disk_usage))
     ]
   });
 }
@@ -325,7 +375,103 @@ onBeforeUnmount(() => {
 .dash-grid {
   display: grid;
   grid-template-columns: 2fr 1fr;
-  gap: 16px;
+  gap: 18px;
+}
+
+.kpi-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.kpi-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  color: var(--c);
+  background: var(--bg);
+}
+.unit {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ops-muted);
+  margin-left: 4px;
+  letter-spacing: 0;
+}
+.mini-bar {
+  height: 6px;
+  border-radius: 99px;
+  background: #f1f5f9;
+  overflow: hidden;
+  margin-top: 4px;
+}
+.mini-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  transition: width 0.6s ease;
+}
+
+.ticket-no {
+  font-weight: 600;
+  color: var(--ops-primary);
+}
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+.status-chip i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.status-chip.doing {
+  color: #b45309;
+  background: #fffbeb;
+}
+.status-chip.todo {
+  color: #dc2626;
+  background: #fef2f2;
+}
+
+.empty-ok {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 0;
+  text-align: center;
+}
+.ok-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #ecfdf5;
+  color: #10b981;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 0 8px #f5fefa;
+}
+.ok-title {
+  margin-top: 16px;
+  font-weight: 600;
+  color: var(--ops-text);
+}
+.ok-desc {
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--ops-muted);
 }
 
 @media (max-width: 1024px) {
@@ -334,29 +480,8 @@ onBeforeUnmount(() => {
   }
 }
 
-.card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 14px;
-}
-
-.card-title {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ops-navy);
-}
-
-.card-desc {
-  font-size: 12px;
-  color: var(--ops-muted);
-  margin-top: 2px;
-}
-
 .chart-box {
-  height: 290px;
+  height: 300px;
   width: 100%;
 }
 
@@ -366,25 +491,64 @@ onBeforeUnmount(() => {
   gap: 10px;
 }
 
+.alert-list {
+  max-height: 300px;
+  overflow-y: auto;
+  gap: 8px;
+}
+
 .alert-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
-  background: #f8fafc;
+  gap: 12px;
+  padding: 12px 14px;
+  background: #fafbfc;
   border: 1px solid var(--ops-border);
-  border-radius: 8px;
+  border-radius: 12px;
+  --tone: #94a3b8;
+  transition: background 0.15s ease;
 }
-
+.alert-row:hover {
+  background: #f5f6fa;
+}
+.alert-row.open {
+  --tone: #ef4444;
+  background: #fffafa;
+  border-color: #fde5e5;
+}
+.alert-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--tone);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 16%, transparent);
+}
+.alert-main {
+  flex: 1;
+  min-width: 0;
+}
+.alert-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .alert-host {
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
+  color: var(--ops-text);
 }
-
+.alert-state {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--tone);
+}
 .alert-msg {
   font-size: 12.5px;
   color: var(--ops-muted);
-  margin-top: 4px;
+  margin-top: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 </style>

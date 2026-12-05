@@ -25,19 +25,19 @@
       </div>
       <div class="kpi-card">
         <div class="kpi-label">正常在用</div>
-        <div class="kpi-value" style="color: #15803d">{{ summary.inUse }}</div>
+        <div class="kpi-value" style="color: #059669">{{ summary.inUse }}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">维修中</div>
-        <div class="kpi-value" style="color: #b45309">{{ summary.repairing }}</div>
+        <div class="kpi-value" style="color: #d97706">{{ summary.repairing }}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">90天内将过保</div>
-        <div class="kpi-value" style="color: #b45309">{{ summary.expiring }}</div>
+        <div class="kpi-value" style="color: #d97706">{{ summary.expiring }}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">已过保</div>
-        <div class="kpi-value" style="color: #b91c1c">{{ summary.expired }}</div>
+        <div class="kpi-value" style="color: #dc2626">{{ summary.expired }}</div>
       </div>
     </div>
 
@@ -554,52 +554,55 @@ onMounted(loadAssets);
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .qr-label-card {
-  border: 1.5px solid var(--ops-navy);
-  border-radius: 10px;
+  border: 1px solid var(--ops-border);
+  border-radius: 16px;
   overflow: hidden;
   background: #fff;
+  box-shadow: var(--ops-shadow-md);
 }
 
 .qr-card-head {
-  background: var(--ops-navy);
+  background: var(--ops-gradient);
   color: #fff;
-  padding: 10px 14px;
+  padding: 12px 16px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   font-size: 13.5px;
+  font-weight: 600;
 }
 
 .qr-body {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 14px;
+  gap: 16px;
+  padding: 16px;
 }
 
 .qr-img {
   width: 132px;
   height: 132px;
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
+  border: 1px solid var(--ops-border);
+  border-radius: 12px;
+  padding: 4px;
 }
 
 .qr-meta {
   font-size: 12.5px;
-  line-height: 1.8;
-  color: #334155;
+  line-height: 1.85;
+  color: var(--ops-text-2);
 }
 
 .qr-tip {
-  background: #f8fafc;
-  border-top: 1px dashed #cbd5e1;
-  padding: 8px 14px;
+  background: #f8f8ff;
+  border-top: 1px dashed #e0e7ff;
+  padding: 10px 16px;
   font-size: 12px;
-  color: #64748b;
+  color: var(--ops-muted);
   text-align: center;
 }
 </style>

@@ -1,55 +1,82 @@
 <template>
-  <div class="layout-shell">
+  <div class="layout-shell" :class="{ 'is-collapsed': collapsed }">
     <!-- Desktop Sidebar -->
     <aside class="sidebar desktop-only">
       <div class="brand">
-        <div class="brand-logo">OL</div>
-        <div>
+        <div class="brand-logo">
+          <svg viewBox="0 0 24 24" fill="none" width="18" height="18">
+            <path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z" stroke="#fff" stroke-width="2" stroke-linejoin="round" />
+            <path d="M12 12 4.5 7.8M12 12l7.5-4.2M12 12v8.5" stroke="#fff" stroke-width="2" stroke-linejoin="round" opacity=".7" />
+          </svg>
+        </div>
+        <div v-show="!collapsed" class="brand-text">
           <div class="brand-name">OpsLedger</div>
-          <div class="brand-sub">IT 运维与资产台账平台</div>
+          <div class="brand-sub">IT Ops Console</div>
         </div>
       </div>
 
       <nav class="nav-list">
-        <router-link
-          v-for="item in navItems"
-          :key="item.path"
-          :to="item.path"
-          class="nav-item"
-          active-class="is-active"
-        >
-          <el-icon><component :is="item.icon" /></el-icon>
-          <span>{{ item.label }}</span>
-        </router-link>
+        <template v-for="group in navGroups" :key="group.title">
+          <div v-show="!collapsed" class="nav-group-title">{{ group.title }}</div>
+          <div v-show="collapsed" class="nav-group-divider"></div>
+          <el-tooltip
+            v-for="item in group.items"
+            :key="item.path"
+            :content="item.label"
+            placement="right"
+            :disabled="!collapsed"
+          >
+            <router-link :to="item.path" class="nav-item" active-class="is-active">
+              <span class="nav-icon"><el-icon :size="17"><component :is="item.icon" /></el-icon></span>
+              <span v-show="!collapsed" class="nav-label">{{ item.label }}</span>
+            </router-link>
+          </el-tooltip>
+        </template>
       </nav>
 
       <div class="sidebar-foot">
-        <div class="sec-pill">金融国企信息科技运维演示版</div>
+        <div v-show="!collapsed" class="status-card">
+          <div class="status-row">
+            <span class="pulse-dot"></span>
+            <span>系统运行正常</span>
+          </div>
+          <div class="status-sub">审计日志 · 合规模式已启用</div>
+        </div>
+        <button class="collapse-btn" :title="collapsed ? '展开侧栏' : '收起侧栏'" @click="toggleCollapse">
+          <el-icon :size="16"><component :is="collapsed ? 'Expand' : 'Fold'" /></el-icon>
+        </button>
       </div>
     </aside>
 
     <!-- Mobile Drawer -->
-    <el-drawer v-model="mobileMenuOpen" direction="ltr" size="240px" :with-header="false" class="mobile-drawer">
+    <el-drawer v-model="mobileMenuOpen" direction="ltr" size="264px" :with-header="false" class="mobile-drawer">
       <div class="sidebar drawer-sidebar">
         <div class="brand">
-          <div class="brand-logo">OL</div>
-          <div>
+          <div class="brand-logo">
+            <svg viewBox="0 0 24 24" fill="none" width="18" height="18">
+              <path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z" stroke="#fff" stroke-width="2" stroke-linejoin="round" />
+            </svg>
+          </div>
+          <div class="brand-text">
             <div class="brand-name">OpsLedger</div>
-            <div class="brand-sub">IT 运维与资产台账</div>
+            <div class="brand-sub">IT Ops Console</div>
           </div>
         </div>
         <nav class="nav-list">
-          <router-link
-            v-for="item in navItems"
-            :key="item.path"
-            :to="item.path"
-            class="nav-item"
-            active-class="is-active"
-            @click="mobileMenuOpen = false"
-          >
-            <el-icon><component :is="item.icon" /></el-icon>
-            <span>{{ item.label }}</span>
-          </router-link>
+          <template v-for="group in navGroups" :key="group.title">
+            <div class="nav-group-title">{{ group.title }}</div>
+            <router-link
+              v-for="item in group.items"
+              :key="item.path"
+              :to="item.path"
+              class="nav-item"
+              active-class="is-active"
+              @click="mobileMenuOpen = false"
+            >
+              <span class="nav-icon"><el-icon :size="17"><component :is="item.icon" /></el-icon></span>
+              <span class="nav-label">{{ item.label }}</span>
+            </router-link>
+          </template>
         </nav>
       </div>
     </el-drawer>
@@ -58,25 +85,34 @@
     <div class="main-area">
       <header class="topbar">
         <div class="topbar-left">
-          <el-button class="mobile-only" text @click="mobileMenuOpen = true">
-            <el-icon size="20"><Menu /></el-icon>
-          </el-button>
-          <span class="route-title">{{ routeTitle }}</span>
+          <button class="icon-btn mobile-only" @click="mobileMenuOpen = true">
+            <el-icon :size="18"><Menu /></el-icon>
+          </button>
+          <div class="crumbs">
+            <span class="crumb-root desktop-only">OpsLedger</span>
+            <el-icon class="crumb-sep desktop-only" :size="12"><ArrowRight /></el-icon>
+            <span class="crumb-current">{{ routeTitle }}</span>
+          </div>
         </div>
 
         <div class="topbar-right">
-          <el-tag type="info" effect="plain" size="small" class="desktop-only">
-            合规模式 · 已启用审计日志
-          </el-tag>
+          <div class="clock desktop-only">
+            <el-icon :size="14"><Clock /></el-icon>
+            <span class="mono">{{ nowText }}</span>
+          </div>
           <el-dropdown trigger="click" @command="handleCommand">
             <span class="user-trigger">
-              <el-icon><User /></el-icon>
-              <span>{{ user?.displayName || user?.username || '管理员' }}</span>
+              <span class="avatar">{{ avatarText }}</span>
+              <span class="user-meta desktop-only">
+                <span class="user-name">{{ user?.displayName || user?.username || '管理员' }}</span>
+                <span class="user-role">系统管理员</span>
+              </span>
+              <el-icon class="desktop-only" :size="12" color="#94a3b8"><ArrowDown /></el-icon>
             </span>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item command="password">修改登录密码</el-dropdown-item>
-                <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
+                <el-dropdown-item command="password" icon="Key">修改登录密码</el-dropdown-item>
+                <el-dropdown-item command="logout" icon="SwitchButton" divided>退出登录</el-dropdown-item>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
@@ -84,12 +120,16 @@
       </header>
 
       <main class="content-wrap">
-        <router-view />
+        <router-view v-slot="{ Component }">
+          <transition name="page-fade" mode="out-in">
+            <component :is="Component" />
+          </transition>
+        </router-view>
       </main>
     </div>
 
-    <el-dialog v-model="pwdDialogVisible" title="修改管理员密码" width="400px">
-      <el-form label-width="90px">
+    <el-dialog v-model="pwdDialogVisible" title="修改管理员密码" width="420px">
+      <el-form label-position="top">
         <el-form-item label="当前密码">
           <el-input v-model="pwdForm.oldPassword" type="password" show-password />
         </el-form-item>
@@ -106,7 +146,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { apiRequest, clearAuth, getSavedUser } from '@/utils/api';
@@ -115,17 +155,58 @@ const route = useRoute();
 const router = useRouter();
 const mobileMenuOpen = ref(false);
 const user = ref(getSavedUser());
+const collapsed = ref(localStorage.getItem('ops_sidebar_collapsed') === '1');
 
-const navItems = [
-  { path: '/dashboard', label: '运维总览大屏', icon: 'DataAnalysis' },
-  { path: '/hosts', label: '主机与节点监控', icon: 'Monitor' },
-  { path: '/assets', label: '电子固定资产', icon: 'Box' },
-  { path: '/tickets', label: 'IT 支持工单', icon: 'Tickets' },
-  { path: '/security', label: '安全基线与巡检', icon: 'Lock' },
-  { path: '/knowledge', label: '应急排查 SOP', icon: 'Reading' }
+const navGroups = [
+  {
+    title: '监控',
+    items: [
+      { path: '/dashboard', label: '运维总览', icon: 'DataAnalysis' },
+      { path: '/hosts', label: '主机监控', icon: 'Monitor' }
+    ]
+  },
+  {
+    title: '资产与服务',
+    items: [
+      { path: '/assets', label: '固定资产', icon: 'Box' },
+      { path: '/tickets', label: '支持工单', icon: 'Tickets' }
+    ]
+  },
+  {
+    title: '安全与知识',
+    items: [
+      { path: '/security', label: '安全基线与巡检', icon: 'Lock' },
+      { path: '/knowledge', label: '应急 SOP', icon: 'Reading' }
+    ]
+  }
 ];
 
 const routeTitle = computed(() => String(route.meta.title || 'OpsLedger'));
+const avatarText = computed(() => {
+  const n = user.value?.displayName || user.value?.username || 'A';
+  return n.slice(0, 1).toUpperCase();
+});
+
+function toggleCollapse() {
+  collapsed.value = !collapsed.value;
+  localStorage.setItem('ops_sidebar_collapsed', collapsed.value ? '1' : '0');
+  setTimeout(() => window.dispatchEvent(new Event('resize')), 260);
+}
+
+const nowText = ref('');
+let clockTimer: number | null = null;
+function tick() {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  nowText.value = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+onMounted(() => {
+  tick();
+  clockTimer = window.setInterval(tick, 1000);
+});
+onBeforeUnmount(() => {
+  if (clockTimer) window.clearInterval(clockTimer);
+});
 
 const pwdDialogVisible = ref(false);
 const pwdLoading = ref(false);
@@ -170,100 +251,228 @@ async function submitPassword() {
 .layout-shell {
   display: flex;
   min-height: 100vh;
+  background:
+    radial-gradient(1200px 600px at 100% -10%, rgba(99, 102, 241, 0.07), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, rgba(6, 182, 212, 0.05), transparent 60%),
+    var(--ops-bg);
 }
 
+/* ---------- Sidebar ---------- */
 .sidebar {
-  width: 236px;
-  background: var(--ops-navy);
-  color: #e2e8f0;
+  width: 248px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(16px);
+  border-right: 1px solid var(--ops-border);
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
+  transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.is-collapsed .sidebar {
+  width: 72px;
 }
 
 .drawer-sidebar {
+  position: static;
   height: 100%;
   width: 100%;
+  border-right: none;
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 20px 18px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  gap: 11px;
+  padding: 20px 18px 18px;
+  height: 72px;
+}
+.is-collapsed .brand {
+  justify-content: center;
+  padding: 20px 0 18px;
 }
 
 .brand-logo {
   width: 36px;
   height: 36px;
-  border-radius: 8px;
-  background: var(--ops-crimson);
-  color: #fff;
-  font-weight: 700;
+  flex-shrink: 0;
+  border-radius: 11px;
+  background: var(--ops-gradient);
   display: flex;
   align-items: center;
   justify-content: center;
-  letter-spacing: 0.5px;
+  box-shadow: 0 6px 16px -4px rgba(99, 102, 241, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 
+.brand-text {
+  min-width: 0;
+  white-space: nowrap;
+}
 .brand-name {
   font-size: 16px;
   font-weight: 700;
-  color: #fff;
+  letter-spacing: -0.02em;
+  color: var(--ops-text);
 }
-
 .brand-sub {
-  font-size: 11px;
-  color: #94a3b8;
-  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--ops-subtle);
+  margin-top: 1px;
+  letter-spacing: 0.02em;
 }
 
 .nav-list {
   flex: 1;
-  padding: 14px 10px;
+  overflow-y: auto;
+  padding: 6px 12px 12px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
+}
+
+.nav-group-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ops-subtle);
+  letter-spacing: 0.06em;
+  padding: 16px 10px 6px;
+}
+.nav-group-divider {
+  height: 1px;
+  background: var(--ops-border);
+  margin: 10px 8px;
 }
 
 .nav-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 14px;
-  border-radius: 8px;
-  color: #cbd5e1;
+  height: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  color: var(--ops-text-2);
   text-decoration: none;
   font-size: 14px;
-  transition: all 0.16s ease;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.is-collapsed .nav-item {
+  justify-content: center;
+  padding: 0;
+}
+
+.nav-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ops-muted);
+  flex-shrink: 0;
+  transition: all 0.15s ease;
 }
 
 .nav-item:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
+  background: #f3f4f8;
+  color: var(--ops-text);
+}
+.nav-item:hover .nav-icon {
+  color: var(--ops-text);
 }
 
 .nav-item.is-active {
-  background: var(--ops-blue);
-  color: #fff;
+  background: var(--ops-primary-50);
+  color: var(--ops-primary);
   font-weight: 600;
+}
+.nav-item.is-active .nav-icon {
+  background: var(--ops-gradient);
+  color: #fff;
+  box-shadow: 0 4px 10px -3px rgba(99, 102, 241, 0.6);
+}
+.nav-item.is-active::before {
+  content: '';
+  position: absolute;
+  left: -12px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--ops-primary);
 }
 
 .sidebar-foot {
-  padding: 14px 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 1px solid var(--ops-border);
 }
 
-.sec-pill {
-  font-size: 11px;
-  color: #94a3b8;
-  background: rgba(255, 255, 255, 0.06);
-  padding: 6px 10px;
-  border-radius: 6px;
-  text-align: center;
+.status-card {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #f5f3ff 0%, #ecfeff 100%);
+  border: 1px solid #ebe8ff;
+}
+.status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ops-text);
+}
+.status-sub {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--ops-muted);
 }
 
+.pulse-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ops-green);
+  box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6);
+  animation: pulse 2s infinite;
+}
+@keyframes pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(16, 185, 129, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+  }
+}
+
+.collapse-btn {
+  height: 34px;
+  border: 1px solid var(--ops-border);
+  background: #fff;
+  border-radius: 9px;
+  color: var(--ops-muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+.collapse-btn:hover {
+  color: var(--ops-primary);
+  border-color: var(--ops-primary-100);
+  background: var(--ops-primary-50);
+}
+
+/* ---------- Main ---------- */
 .main-area {
   flex: 1;
   min-width: 0;
@@ -272,10 +481,14 @@ async function submitPassword() {
 }
 
 .topbar {
-  height: 56px;
-  background: #fff;
-  border-bottom: 1px solid var(--ops-border);
-  padding: 0 22px;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: 64px;
+  background: rgba(246, 247, 251, 0.75);
+  backdrop-filter: saturate(180%) blur(14px);
+  border-bottom: 1px solid rgba(226, 229, 236, 0.7);
+  padding: 0 28px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -284,40 +497,107 @@ async function submitPassword() {
 .topbar-left {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
-.route-title {
-  font-size: 15px;
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.crumb-root {
+  color: var(--ops-subtle);
+}
+.crumb-sep {
+  color: #cbd5e1;
+}
+.crumb-current {
   font-weight: 600;
-  color: var(--ops-navy);
+  color: var(--ops-text);
 }
 
 .topbar-right {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
+}
+
+.clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid var(--ops-border);
+  color: var(--ops-muted);
+  font-size: 12.5px;
+}
+
+.icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--ops-border);
+  background: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--ops-text-2);
 }
 
 .user-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
   cursor: pointer;
-  font-size: 13.5px;
-  color: var(--ops-text);
-  padding: 6px 10px;
-  border-radius: 6px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  transition: all 0.15s ease;
+  outline: none;
+}
+.user-trigger:hover {
+  background: #fff;
+  border-color: var(--ops-border);
 }
 
-.user-trigger:hover {
-  background: var(--ops-bg);
+.avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--ops-gradient);
+  color: #fff;
+  font-weight: 700;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--ops-primary-100);
+}
+
+.user-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.user-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ops-text);
+}
+.user-role {
+  font-size: 11.5px;
+  color: var(--ops-subtle);
 }
 
 .content-wrap {
-  padding: 20px 22px;
+  padding: 28px 32px 40px;
   flex: 1;
-  max-width: 1480px;
+  max-width: 1560px;
   width: 100%;
   margin: 0 auto;
 }
@@ -328,16 +608,17 @@ async function submitPassword() {
 
 @media (max-width: 900px) {
   .desktop-only {
-    display: none;
+    display: none !important;
   }
   .mobile-only {
     display: inline-flex;
   }
   .content-wrap {
-    padding: 14px;
+    padding: 18px 16px 32px;
   }
   .topbar {
-    padding: 0 12px;
+    padding: 0 14px;
+    height: 58px;
   }
 }
 </style>

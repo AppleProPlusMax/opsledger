@@ -7,7 +7,7 @@
       </div>
       <div class="score-pill">
         <span>基线合规率：</span>
-        <strong :style="{ color: score >= 80 ? '#15803d' : '#b45309' }">{{ score }}%</strong>
+        <strong :style="{ color: score >= 80 ? '#10b981' : '#f59e0b' }">{{ score }}%</strong>
       </div>
     </div>
 
@@ -17,7 +17,7 @@
           <el-progress
             :percentage="score"
             :stroke-width="12"
-            :color="score >= 80 ? '#15803d' : '#b45309'"
+            :color="score >= 80 ? '#10b981' : '#f59e0b'"
             style="margin-bottom: 16px"
           />
 
@@ -26,7 +26,7 @@
             <el-table-column prop="category" label="安全域" width="130" />
             <el-table-column label="核查项目与加固命令" min-width="280">
               <template #default="{ row }">
-                <div style="font-weight: 600; color: #0f1f38">{{ row.title }}</div>
+                <div style="font-weight: 600; color: var(--ops-text)">{{ row.title }}</div>
                 <div style="font-size: 12px; color: #64748b; margin-top: 2px">{{ row.description }}</div>
                 <code v-if="row.command_hint" class="cmd-hint">{{ row.command_hint }}</code>
               </template>
@@ -271,18 +271,27 @@ onMounted(loadAll);
 .score-pill {
   background: #fff;
   border: 1px solid var(--ops-border);
-  border-radius: 8px;
-  padding: 8px 14px;
+  border-radius: 999px;
+  padding: 8px 18px;
   font-size: 14px;
+  box-shadow: var(--ops-shadow-xs);
+}
+.score-pill strong {
+  font-size: 18px;
+  margin-left: 4px;
 }
 
 .cmd-hint {
   display: inline-block;
-  margin-top: 4px;
-  background: #f1f5f9;
-  color: #1e293b;
-  padding: 2px 7px;
-  border-radius: 4px;
+  margin-top: 6px;
+  background: #0b1020;
+  color: #c7d2fe;
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-family: var(--ops-mono);
   font-size: 11.5px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-width: 100%;
 }
 </style>

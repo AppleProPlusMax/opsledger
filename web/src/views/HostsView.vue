@@ -6,15 +6,9 @@
         <p class="ops-page-subtitle">支持本机自动采样与多台 Linux 主机轻量级 Agent 主动上报，具备阈值告警与 Webhook 推送</p>
       </div>
       <div style="display: flex; gap: 8px; flex-wrap: wrap">
-        <el-button @click="loadAll">
-          <el-icon style="margin-right: 4px"><Refresh /></el-icon>刷新
-        </el-button>
-        <el-button @click="openSettingsDialog">
-          <el-icon style="margin-right: 4px"><Setting /></el-icon>告警阈值与 Webhook
-        </el-button>
-        <el-button type="primary" @click="agentDialogVisible = true">
-          <el-icon style="margin-right: 4px"><Plus /></el-icon>接入 Linux 主机 (Agent)
-        </el-button>
+        <el-button icon="Refresh" @click="loadAll">刷新</el-button>
+        <el-button icon="Setting" @click="openSettingsDialog">告警阈值与 Webhook</el-button>
+        <el-button type="primary" icon="Plus" @click="agentDialogVisible = true">接入 Linux 主机</el-button>
       </div>
     </div>
 
@@ -27,47 +21,41 @@
         @click="selectHost(h)"
       >
         <div class="host-top">
-          <div>
+          <span class="host-avatar"><el-icon :size="18"><Monitor /></el-icon></span>
+          <div class="host-id">
             <div class="host-name">
-              <span>{{ h.name }}</span>
-              <el-tag v-if="h.is_local === 1" size="small" effect="plain">本机</el-tag>
+              <span class="host-name-text" :title="h.name">{{ h.name }}</span>
+              <el-tag v-if="h.is_local === 1" size="small" type="info">本机</el-tag>
             </div>
-            <div class="host-meta mono">{{ h.ip }} · {{ h.os }}</div>
+            <div class="host-meta mono" :title="`${h.ip} · ${h.os}`">{{ h.ip }} · {{ h.os }}</div>
           </div>
-          <el-tag size="small" :type="h.status === 'online' ? 'success' : 'danger'">
-            {{ h.status === 'online' ? '在线' : '离线' }}
-          </el-tag>
+          <span class="live" :class="h.status === 'online' ? 'on' : 'off'">
+            <i></i>{{ h.status === 'online' ? '在线' : '离线' }}
+          </span>
         </div>
 
         <div class="host-specs">
-          <span>{{ h.cpu_cores }} 核</span>
-          <span>{{ (h.mem_total_mb / 1024).toFixed(1) }} GB 内存</span>
-          <span>{{ h.disk_total_gb }} GB 磁盘</span>
-          <span>负载 {{ h.load_1m }}</span>
+          <span><el-icon><Cpu /></el-icon>{{ h.cpu_cores }} 核</span>
+          <span><el-icon><Coin /></el-icon>{{ (h.mem_total_mb / 1024).toFixed(1) }} GB</span>
+          <span><el-icon><Files /></el-icon>{{ h.disk_total_gb }} GB</span>
+          <span><el-icon><TrendCharts /></el-icon>{{ h.load_1m }}</span>
         </div>
 
         <div class="bars">
           <div class="bar-row">
-            <span>CPU {{ h.cpu_usage }}%</span>
-            <el-progress :percentage="Math.min(100, h.cpu_usage)" :show-text="false" :stroke-width="7" />
+            <span class="bar-label">CPU</span>
+            <el-progress :percentage="Math.min(100, h.cpu_usage)" :show-text="false" :stroke-width="6" :color="barColor(h.cpu_usage, '#6366f1')" />
+            <span class="bar-val">{{ h.cpu_usage }}%</span>
           </div>
           <div class="bar-row">
-            <span>内存 {{ h.mem_usage }}%</span>
-            <el-progress
-              :percentage="Math.min(100, h.mem_usage)"
-              :show-text="false"
-              :stroke-width="7"
-              color="#15803d"
-            />
+            <span class="bar-label">内存</span>
+            <el-progress :percentage="Math.min(100, h.mem_usage)" :show-text="false" :stroke-width="6" :color="barColor(h.mem_usage, '#06b6d4')" />
+            <span class="bar-val">{{ h.mem_usage }}%</span>
           </div>
           <div class="bar-row">
-            <span>磁盘 {{ h.disk_usage }}%</span>
-            <el-progress
-              :percentage="Math.min(100, h.disk_usage)"
-              :show-text="false"
-              :stroke-width="7"
-              color="#b45309"
-            />
+            <span class="bar-label">磁盘</span>
+            <el-progress :percentage="Math.min(100, h.disk_usage)" :show-text="false" :stroke-width="6" :color="barColor(h.disk_usage, '#8b5cf6')" />
+            <span class="bar-val">{{ h.disk_usage }}%</span>
           </div>
         </div>
 
@@ -88,11 +76,11 @@
 
     <div v-if="selectedHost" class="charts-row">
       <div class="ops-card">
-        <div class="chart-title">{{ selectedHost.name }} — 资源使用率趋势 (%)</div>
+        <div class="chart-title">资源使用率趋势 <span>{{ selectedHost.name }} · %</span></div>
         <div ref="usageChartEl" class="chart-box"></div>
       </div>
       <div class="ops-card">
-        <div class="chart-title">{{ selectedHost.name }} — 网络吞吐趋势 (KB/s)</div>
+        <div class="chart-title">网络吞吐趋势 <span>{{ selectedHost.name }} · KB/s</span></div>
         <div ref="netChartEl" class="chart-box"></div>
       </div>
     </div>
@@ -164,6 +152,7 @@ import { nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import * as echarts from 'echarts';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { apiRequest } from '@/utils/api';
+import { areaSeries, baseChartOption } from '@/utils/chart';
 
 interface HostNode {
   id: number;
@@ -213,6 +202,12 @@ function formatUptime(sec: number) {
   return days > 0 ? `${days}天${hours}小时` : `${hours}小时`;
 }
 
+function barColor(v: number, base: string) {
+  if (v >= settingsForm.alert_cpu_threshold) return '#ef4444';
+  if (v >= 70) return '#f59e0b';
+  return base;
+}
+
 async function selectHost(h: HostNode) {
   selectedHost.value = h;
   await nextTick();
@@ -235,29 +230,21 @@ async function renderCharts(hostId: number) {
   if (usageChartEl.value) {
     if (!usageChart) usageChart = echarts.init(usageChartEl.value);
     usageChart.setOption({
-      tooltip: { trigger: 'axis' },
-      legend: { data: ['CPU %', '内存 %', '磁盘 %'], bottom: 0 },
-      grid: { top: 20, left: 42, right: 14, bottom: 36 },
-      xAxis: { type: 'category', data: times, boundaryGap: false },
-      yAxis: { type: 'value', max: 100 },
+      ...baseChartOption(times, ['CPU %', '内存 %', '磁盘 %'], '{value}%'),
       series: [
-        { name: 'CPU %', type: 'line', smooth: true, data: res.metrics.map((m) => m.cpu_usage) },
-        { name: '内存 %', type: 'line', smooth: true, data: res.metrics.map((m) => m.mem_usage) },
-        { name: '磁盘 %', type: 'line', smooth: true, data: res.metrics.map((m) => m.disk_usage) }
+        areaSeries('CPU %', '#6366f1', res.metrics.map((m) => m.cpu_usage)),
+        areaSeries('内存 %', '#06b6d4', res.metrics.map((m) => m.mem_usage)),
+        areaSeries('磁盘 %', '#8b5cf6', res.metrics.map((m) => m.disk_usage))
       ]
     });
   }
   if (netChartEl.value) {
     if (!netChart) netChart = echarts.init(netChartEl.value);
     netChart.setOption({
-      tooltip: { trigger: 'axis' },
-      legend: { data: ['入站 KB/s', '出站 KB/s'], bottom: 0 },
-      grid: { top: 20, left: 50, right: 14, bottom: 36 },
-      xAxis: { type: 'category', data: times, boundaryGap: false },
-      yAxis: { type: 'value' },
+      ...baseChartOption(times, ['入站 KB/s', '出站 KB/s']),
       series: [
-        { name: '入站 KB/s', type: 'line', smooth: true, data: res.metrics.map((m) => m.net_rx_kbps) },
-        { name: '出站 KB/s', type: 'line', smooth: true, data: res.metrics.map((m) => m.net_tx_kbps) }
+        areaSeries('入站 KB/s', '#10b981', res.metrics.map((m) => m.net_rx_kbps)),
+        areaSeries('出站 KB/s', '#f59e0b', res.metrics.map((m) => m.net_tx_kbps))
       ]
     });
   }
@@ -350,16 +337,11 @@ onBeforeUnmount(() => {
 <style scoped>
 .hosts-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+  margin-bottom: 18px;
 }
 
-@media (max-width: 1100px) {
-  .hosts-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 @media (max-width: 700px) {
   .hosts-grid {
     grid-template-columns: 1fr;
@@ -367,69 +349,159 @@ onBeforeUnmount(() => {
 }
 
 .host-card {
+  position: relative;
   background: #fff;
   border: 1px solid var(--ops-border);
-  border-radius: 10px;
-  padding: 16px;
+  border-radius: var(--ops-radius-lg);
+  padding: 18px;
   cursor: pointer;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  box-shadow: var(--ops-shadow-xs);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+.host-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--ops-shadow-md);
 }
 
 .host-card.is-selected {
-  border-color: var(--ops-blue);
-  box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.12);
+  border-color: #c7d2fe;
+  box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.1), var(--ops-shadow-md);
 }
 
 .host-top {
   display: flex;
-  justify-content: space-between;
   align-items: flex-start;
-  gap: 8px;
+  gap: 12px;
+}
+.host-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ops-primary);
+  background: var(--ops-primary-50);
+}
+.is-selected .host-avatar {
+  color: #fff;
+  background: var(--ops-gradient);
+}
+.host-id {
+  flex: 1;
+  min-width: 0;
 }
 
 .host-name {
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 600;
-  color: var(--ops-navy);
+  color: var(--ops-text);
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+}
+.host-name-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.host-name .el-tag {
+  flex-shrink: 0;
 }
 
 .host-meta {
   font-size: 12px;
   color: var(--ops-muted);
   margin-top: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.live {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+.live i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.live.on {
+  color: #059669;
+  background: #ecfdf5;
+}
+.live.on i {
+  animation: blink 1.6s infinite;
+}
+.live.off {
+  color: #dc2626;
+  background: #fef2f2;
+}
+@keyframes blink {
+  50% {
+    opacity: 0.3;
+  }
 }
 
 .host-specs {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 6px;
+  margin: 16px 0;
+}
+.host-specs span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 12px;
-  color: #475569;
-  margin: 12px 0;
+  color: var(--ops-text-2);
+  background: #f7f8fb;
+  border-radius: 8px;
+  padding: 5px 9px;
+  white-space: nowrap;
+}
+.host-specs .el-icon {
+  color: var(--ops-subtle);
 }
 
 .bars {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
 .bar-row {
   display: grid;
-  grid-template-columns: 88px 1fr;
+  grid-template-columns: 36px 1fr 48px;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   font-size: 12px;
-  color: #334155;
+}
+.bar-label {
+  color: var(--ops-muted);
+}
+.bar-val {
+  text-align: right;
+  font-weight: 600;
+  color: var(--ops-text);
+  font-variant-numeric: tabular-nums;
 }
 
 .host-foot {
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid #f1f5f9;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--ops-border);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -440,7 +512,7 @@ onBeforeUnmount(() => {
 .charts-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 16px;
+  gap: 18px;
 }
 
 @media (max-width: 960px) {
@@ -450,24 +522,32 @@ onBeforeUnmount(() => {
 }
 
 .chart-title {
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 600;
-  color: var(--ops-navy);
-  margin-bottom: 10px;
+  color: var(--ops-text);
+  margin-bottom: 8px;
+}
+.chart-title span {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--ops-muted);
+  margin-left: 8px;
 }
 
 .chart-box {
-  height: 260px;
+  height: 270px;
   width: 100%;
 }
 
 .code-block {
-  background: #0f172a;
+  background: #0b1020;
   color: #e2e8f0;
-  padding: 12px 14px;
-  border-radius: 8px;
-  font-size: 12px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  font-family: var(--ops-mono);
+  font-size: 12.5px;
   overflow-x: auto;
-  line-height: 1.55;
+  line-height: 1.7;
+  border: 1px solid #1e293b;
 }
 </style>
