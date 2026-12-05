@@ -1,0 +1,17 @@
+services:
+  opsledger:
+    build: .
+    container_name: opsledger
+    restart: unless-stopped
+    ports:
+      - "3100:3100"
+    environment:
+      PORT: ${PORT:-3100}
+      DB_PATH: ${DB_PATH:-./data/opsledger.db}
+      ADMIN_USER: ${ADMIN_USER:-admin}
+      ADMIN_PASS: ${ADMIN_PASS:-OpsLedger@2026}
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      AGENT_TOKEN: ${AGENT_TOKEN:-change-me-agent-token}
+      WEBHOOK_URL: ${WEBHOOK_URL:-}
+    volumes:
+      - ./data:/app/data

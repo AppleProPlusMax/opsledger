@@ -1,0 +1,605 @@
+<template>
+  <div>
+    <div class="ops-page-header">
+      <div>
+        <h2 class="ops-page-title">电子固定资产台账</h2>
+        <p class="ops-page-subtitle">一物一码全生命周期管理，支持过保预警、部门领用调拨、CSV 盘点导入导出与扫码报修标签</p>
+      </div>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap">
+        <el-button @click="exportCsv">
+          <el-icon style="margin-right: 4px"><Download /></el-icon>导出盘点 CSV
+        </el-button>
+        <el-button @click="importDialogVisible = true">
+          <el-icon style="margin-right: 4px"><Upload /></el-icon>批量导入 CSV
+        </el-button>
+        <el-button type="primary" @click="openCreateDialog">
+          <el-icon style="margin-right: 4px"><Plus /></el-icon>新增资产
+        </el-button>
+      </div>
+    </div>
+
+    <div class="kpi-grid" style="margin-bottom: 14px">
+      <div class="kpi-card">
+        <div class="kpi-label">资产总数</div>
+        <div class="kpi-value">{{ summary.total }}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">正常在用</div>
+        <div class="kpi-value" style="color: #15803d">{{ summary.inUse }}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">维修中</div>
+        <div class="kpi-value" style="color: #b45309">{{ summary.repairing }}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">90天内将过保</div>
+        <div class="kpi-value" style="color: #b45309">{{ summary.expiring }}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">已过保</div>
+        <div class="kpi-value" style="color: #b91c1c">{{ summary.expired }}</div>
+      </div>
+    </div>
+
+    <div class="ops-card">
+      <div class="filter-bar">
+        <el-input
+          v-model="filters.q"
+          placeholder="搜索资产编号 / 设备名 / 型号 / 责任人 / 位置"
+          clearable
+          style="width: 280px"
+          @keyup.enter="loadAssets"
+          @clear="loadAssets"
+        />
+        <el-select v-model="filters.category" placeholder="全部类别" clearable style="width: 130px" @change="loadAssets">
+          <el-option v-for="c in categories" :key="c" :label="c" :value="c" />
+        </el-select>
+        <el-select v-model="filters.status" placeholder="全部状态" clearable style="width: 120px" @change="loadAssets">
+          <el-option label="在用" value="in_use" />
+          <el-option label="闲置" value="idle" />
+          <el-option label="维修中" value="repairing" />
+          <el-option label="已报废" value="scrapped" />
+        </el-select>
+        <el-select v-model="filters.warranty" placeholder="质保筛选" clearable style="width: 145px" @change="loadAssets">
+          <el-option label="90天内将过保" value="expiring" />
+          <el-option label="已过保" value="expired" />
+        </el-select>
+        <el-button type="primary" plain @click="loadAssets">查询</el-button>
+      </div>
+
+      <el-table :data="assets" v-loading="loading" stripe size="small">
+        <el-table-column prop="asset_code" label="资产编号" width="130">
+          <template #default="{ row }">
+            <span class="mono" style="font-weight: 600">{{ row.asset_code }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="name" label="设备名称" min-width="150" />
+        <el-table-column prop="category" label="类别" width="95" />
+        <el-table-column prop="model" label="品牌型号" min-width="150" show-overflow-tooltip />
+        <el-table-column prop="department" label="使用部门" width="115" />
+        <el-table-column prop="owner" label="责任人" width="85" />
+        <el-table-column prop="location" label="存放位置" min-width="140" show-overflow-tooltip />
+        <el-table-column label="质保期" width="155">
+          <template #default="{ row }">
+            <span>{{ row.warranty_date || '-' }}</span>
+            <el-tag
+              v-if="warrantyBadge(row.warranty_date)"
+              size="small"
+              :type="warrantyBadge(row.warranty_date)!.type"
+              style="margin-left: 6px"
+            >
+              {{ warrantyBadge(row.warranty_date)!.label }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="88">
+          <template #default="{ row }">
+            <el-tag size="small" :type="statusTag(row.status).type">
+              {{ statusTag(row.status).label }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="245" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" size="small" @click="openQrDialog(row)">二维码</el-button>
+            <el-button link type="primary" size="small" @click="openTransferDialog(row)">调拨</el-button>
+            <el-button link type="primary" size="small" @click="openLogsDialog(row)">履历</el-button>
+            <el-button link type="primary" size="small" @click="openEditDialog(row)">编辑</el-button>
+            <el-button link type="danger" size="small" @click="deleteAsset(row)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+
+    <!-- Create / Edit Asset Dialog -->
+    <el-dialog v-model="formVisible" :title="editingId ? '编辑固定资产' : '新增固定资产'" width="600px">
+      <el-form label-width="92px">
+        <el-row :gutter="12">
+          <el-col :span="12">
+            <el-form-item label="资产编号" required>
+              <el-input v-model="assetForm.asset_code" :disabled="Boolean(editingId)" placeholder="如 IT-2026-0009" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="设备类别" required>
+              <el-select v-model="assetForm.category" style="width: 100%">
+                <el-option v-for="c in categories" :key="c" :label="c" :value="c" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="设备名称" required>
+              <el-input v-model="assetForm.name" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="品牌型号" required>
+              <el-input v-model="assetForm.model" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="序列号">
+              <el-input v-model="assetForm.serial_no" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="使用部门">
+              <el-input v-model="assetForm.department" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="责任人">
+              <el-input v-model="assetForm.owner" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="存放位置">
+              <el-input v-model="assetForm.location" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="购入日期">
+              <el-date-picker v-model="assetForm.purchase_date" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="过保日期">
+              <el-date-picker v-model="assetForm.warranty_date" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="资产状态">
+              <el-select v-model="assetForm.status" style="width: 100%">
+                <el-option label="在用" value="in_use" />
+                <el-option label="闲置" value="idle" />
+                <el-option label="维修中" value="repairing" />
+                <el-option label="已报废" value="scrapped" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="备注">
+              <el-input v-model="assetForm.remark" type="textarea" :rows="2" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </el-form>
+      <template #footer>
+        <el-button @click="formVisible = false">取消</el-button>
+        <el-button type="primary" @click="saveAsset">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- QR Label Dialog -->
+    <el-dialog v-model="qrVisible" title="电子固定资产二维码标签" width="430px">
+      <div v-if="qrAsset" class="qr-label-card">
+        <div class="qr-card-head">
+          <strong>固定资产标识卡</strong>
+          <span class="mono">{{ qrAsset.asset_code }}</span>
+        </div>
+        <div class="qr-body">
+          <img v-if="qrDataUrl" :src="qrDataUrl" alt="资产二维码" class="qr-img" />
+          <div class="qr-meta">
+            <div><strong>设备：</strong>{{ qrAsset.name }}</div>
+            <div><strong>型号：</strong>{{ qrAsset.model }}</div>
+            <div><strong>部门：</strong>{{ qrAsset.department }}（{{ qrAsset.owner || '未指定' }}）</div>
+            <div><strong>位置：</strong>{{ qrAsset.location || '-' }}</div>
+          </div>
+        </div>
+        <div class="qr-tip">手机扫码可直达设备信息与「一键报修」移动端页面</div>
+      </div>
+      <template #footer>
+        <el-button @click="previewMobilePage">预览移动端页</el-button>
+        <el-button type="primary" @click="downloadQrImage">下载二维码图片</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- Transfer Dialog -->
+    <el-dialog v-model="transferVisible" title="资产领用 / 调拨" width="440px">
+      <el-form label-width="90px">
+        <el-form-item label="调入部门">
+          <el-input v-model="transferForm.department" />
+        </el-form-item>
+        <el-form-item label="新责任人">
+          <el-input v-model="transferForm.owner" />
+        </el-form-item>
+        <el-form-item label="存放位置">
+          <el-input v-model="transferForm.location" />
+        </el-form-item>
+        <el-form-item label="设备状态">
+          <el-select v-model="transferForm.status" style="width: 100%">
+            <el-option label="在用" value="in_use" />
+            <el-option label="闲置" value="idle" />
+            <el-option label="维修中" value="repairing" />
+            <el-option label="已报废" value="scrapped" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="变更说明">
+          <el-input v-model="transferForm.note" placeholder="如：新员工入职配发 / 送修登记" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="transferVisible = false">取消</el-button>
+        <el-button type="primary" @click="submitTransfer">确认调拨</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- Asset Logs Dialog -->
+    <el-dialog v-model="logsVisible" title="资产流转与维修履历" width="560px">
+      <el-timeline v-if="assetLogs.length > 0">
+        <el-timeline-item
+          v-for="l in assetLogs"
+          :key="l.id"
+          :timestamp="l.created_at.slice(0, 19).replace('T', ' ')"
+          placement="top"
+        >
+          <div><strong>{{ l.action }}</strong> · 操作人：{{ l.operator }}</div>
+          <div style="color: #64748b; font-size: 13px; margin-top: 3px">{{ l.detail }}</div>
+        </el-timeline-item>
+      </el-timeline>
+      <el-empty v-else description="暂无流转履历" />
+    </el-dialog>
+
+    <!-- CSV Import Dialog -->
+    <el-dialog v-model="importDialogVisible" title="批量导入资产盘点 CSV" width="520px">
+      <p style="font-size: 13px; color: #475569; margin-top: 0">
+        支持导入由本系统「导出盘点 CSV」修改后的文件（UTF-8 编码），按“资产编号”自动新增或更新。
+      </p>
+      <input type="file" accept=".csv,text/csv" @change="handleCsvFile" />
+      <el-input
+        v-model="importCsvText"
+        type="textarea"
+        :rows="7"
+        placeholder="也可以直接粘贴 CSV 文本（表头需包含 资产编号,设备名称）"
+        style="margin-top: 12px"
+      />
+      <template #footer>
+        <el-button @click="importDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="submitImportCsv">开始导入</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from 'vue';
+import QRCode from 'qrcode';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { apiRequest, downloadWithAuth } from '@/utils/api';
+
+interface AssetRow {
+  id: number;
+  asset_code: string;
+  name: string;
+  category: string;
+  model: string;
+  serial_no: string;
+  department: string;
+  owner: string;
+  location: string;
+  purchase_date: string;
+  warranty_date: string;
+  status: string;
+  remark: string;
+}
+
+const categories = ['台式机', '笔记本', '服务器', '网络设备', 'UPS', '打印机', '会议设备', '扫描仪'];
+const loading = ref(false);
+const assets = ref<AssetRow[]>([]);
+const filters = reactive({ q: '', category: '', status: '', warranty: '' });
+
+const summary = computed(() => {
+  const today = new Date().toISOString().slice(0, 10);
+  const in90 = new Date(Date.now() + 90 * 86400 * 1000).toISOString().slice(0, 10);
+  let inUse = 0;
+  let repairing = 0;
+  let expiring = 0;
+  let expired = 0;
+  for (const a of assets.value) {
+    if (a.status === 'in_use') inUse++;
+    if (a.status === 'repairing') repairing++;
+    if (a.warranty_date) {
+      if (a.warranty_date < today) expired++;
+      else if (a.warranty_date <= in90) expiring++;
+    }
+  }
+  return { total: assets.value.length, inUse, repairing, expiring, expired };
+});
+
+function statusTag(s: string) {
+  const map: Record<string, { label: string; type: '' | 'success' | 'warning' | 'danger' | 'info' }> = {
+    in_use: { label: '在用', type: 'success' },
+    idle: { label: '闲置', type: 'info' },
+    repairing: { label: '维修中', type: 'warning' },
+    scrapped: { label: '已报废', type: 'danger' }
+  };
+  return map[s] || { label: s, type: '' };
+}
+
+function warrantyBadge(dateStr: string) {
+  if (!dateStr) return null;
+  const today = new Date().toISOString().slice(0, 10);
+  const in90 = new Date(Date.now() + 90 * 86400 * 1000).toISOString().slice(0, 10);
+  if (dateStr < today) return { label: '已过保', type: 'danger' as const };
+  if (dateStr <= in90) return { label: '临期', type: 'warning' as const };
+  return null;
+}
+
+async function loadAssets() {
+  loading.value = true;
+  try {
+    const params = new URLSearchParams();
+    if (filters.q) params.set('q', filters.q);
+    if (filters.category) params.set('category', filters.category);
+    if (filters.status) params.set('status', filters.status);
+    if (filters.warranty) params.set('warranty', filters.warranty);
+    const res = await apiRequest<{ assets: AssetRow[] }>(`/api/assets?${params.toString()}`);
+    assets.value = res.assets;
+  } catch (err) {
+    ElMessage.error((err as Error).message);
+  } finally {
+    loading.value = false;
+  }
+}
+
+const formVisible = ref(false);
+const editingId = ref<number | null>(null);
+const assetForm = reactive({
+  asset_code: '',
+  name: '',
+  category: '台式机',
+  model: '',
+  serial_no: '',
+  department: '信息科技部',
+  owner: '',
+  location: '',
+  purchase_date: '',
+  warranty_date: '',
+  status: 'in_use',
+  remark: ''
+});
+
+function openCreateDialog() {
+  editingId.value = null;
+  Object.assign(assetForm, {
+    asset_code: `IT-2026-${String(assets.value.length + 1).padStart(4, '0')}`,
+    name: '',
+    category: '台式机',
+    model: '',
+    serial_no: '',
+    department: '信息科技部',
+    owner: '',
+    location: '',
+    purchase_date: new Date().toISOString().slice(0, 10),
+    warranty_date: '',
+    status: 'in_use',
+    remark: ''
+  });
+  formVisible.value = true;
+}
+
+function openEditDialog(row: AssetRow) {
+  editingId.value = row.id;
+  Object.assign(assetForm, row);
+  formVisible.value = true;
+}
+
+async function saveAsset() {
+  try {
+    if (editingId.value) {
+      await apiRequest(`/api/assets/${editingId.value}`, {
+        method: 'PUT',
+        body: JSON.stringify(assetForm)
+      });
+      ElMessage.success('资产更新成功');
+    } else {
+      await apiRequest('/api/assets', {
+        method: 'POST',
+        body: JSON.stringify(assetForm)
+      });
+      ElMessage.success('资产新增成功');
+    }
+    formVisible.value = false;
+    await loadAssets();
+  } catch (err) {
+    ElMessage.error((err as Error).message);
+  }
+}
+
+const qrVisible = ref(false);
+const qrAsset = ref<AssetRow | null>(null);
+const qrDataUrl = ref('');
+
+async function openQrDialog(row: AssetRow) {
+  qrAsset.value = row;
+  const targetUrl = `${window.location.origin}/m/asset/${encodeURIComponent(row.asset_code)}`;
+  qrDataUrl.value = await QRCode.toDataURL(targetUrl, { width: 180, margin: 1 });
+  qrVisible.value = true;
+}
+
+function previewMobilePage() {
+  if (!qrAsset.value) return;
+  window.open(`/m/asset/${encodeURIComponent(qrAsset.value.asset_code)}`, '_blank');
+}
+
+function downloadQrImage() {
+  if (!qrDataUrl.value || !qrAsset.value) return;
+  const link = document.createElement('a');
+  link.href = qrDataUrl.value;
+  link.download = `${qrAsset.value.asset_code}-qrcode.png`;
+  link.click();
+}
+
+const transferVisible = ref(false);
+const transferId = ref<number>(0);
+const transferForm = reactive({ department: '', owner: '', location: '', status: 'in_use', note: '' });
+
+function openTransferDialog(row: AssetRow) {
+  transferId.value = row.id;
+  Object.assign(transferForm, {
+    department: row.department,
+    owner: row.owner,
+    location: row.location,
+    status: row.status,
+    note: ''
+  });
+  transferVisible.value = true;
+}
+
+async function submitTransfer() {
+  try {
+    await apiRequest(`/api/assets/${transferId.value}/transfer`, {
+      method: 'POST',
+      body: JSON.stringify(transferForm)
+    });
+    ElMessage.success('调拨记录已保存');
+    transferVisible.value = false;
+    await loadAssets();
+  } catch (err) {
+    ElMessage.error((err as Error).message);
+  }
+}
+
+const logsVisible = ref(false);
+const assetLogs = ref<Array<{ id: number; action: string; operator: string; detail: string; created_at: string }>>([]);
+
+async function openLogsDialog(row: AssetRow) {
+  const res = await apiRequest<{ logs: typeof assetLogs.value }>(`/api/assets/${row.id}/logs`);
+  assetLogs.value = res.logs;
+  logsVisible.value = true;
+}
+
+async function deleteAsset(row: AssetRow) {
+  try {
+    await ElMessageBox.confirm(`确认删除资产「${row.asset_code} ${row.name}」吗？`, '删除确认', {
+      type: 'warning'
+    });
+    await apiRequest(`/api/assets/${row.id}`, { method: 'DELETE' });
+    ElMessage.success('已删除');
+    await loadAssets();
+  } catch {
+    // cancelled
+  }
+}
+
+async function exportCsv() {
+  try {
+    await downloadWithAuth(
+      '/api/assets/export',
+      `opsledger-assets-${new Date().toISOString().slice(0, 10)}.csv`
+    );
+  } catch (err) {
+    ElMessage.error((err as Error).message);
+  }
+}
+
+const importDialogVisible = ref(false);
+const importCsvText = ref('');
+
+function handleCsvFile(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    importCsvText.value = String(reader.result || '');
+  };
+  reader.readAsText(file, 'utf-8');
+}
+
+async function submitImportCsv() {
+  if (!importCsvText.value.trim()) {
+    ElMessage.warning('请先选择文件或粘贴 CSV 内容');
+    return;
+  }
+  try {
+    const res = await apiRequest<{ imported: number; updated: number }>('/api/assets/import', {
+      method: 'POST',
+      body: JSON.stringify({ csv: importCsvText.value })
+    });
+    ElMessage.success(`导入完成：新增 ${res.imported} 条，更新 ${res.updated} 条`);
+    importDialogVisible.value = false;
+    importCsvText.value = '';
+    await loadAssets();
+  } catch (err) {
+    ElMessage.error((err as Error).message);
+  }
+}
+
+onMounted(loadAssets);
+</script>
+
+<style scoped>
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.qr-label-card {
+  border: 1.5px solid var(--ops-navy);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.qr-card-head {
+  background: var(--ops-navy);
+  color: #fff;
+  padding: 10px 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13.5px;
+}
+
+.qr-body {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+}
+
+.qr-img {
+  width: 132px;
+  height: 132px;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+}
+
+.qr-meta {
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: #334155;
+}
+
+.qr-tip {
+  background: #f8fafc;
+  border-top: 1px dashed #cbd5e1;
+  padding: 8px 14px;
+  font-size: 12px;
+  color: #64748b;
+  text-align: center;
+}
+</style>

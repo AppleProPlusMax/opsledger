@@ -1,0 +1,213 @@
+<template>
+  <div>
+    <div class="ops-page-header">
+      <div>
+        <h2 class="ops-page-title">应急预案与故障排查 SOP 知识库</h2>
+        <p class="ops-page-subtitle">沉淀勒索病毒应急、办公断网定位、机房 UPS 断电及常见外设排错规范</p>
+      </div>
+      <el-button type="primary" @click="openCreate">
+        <el-icon style="margin-right: 4px"><Plus /></el-icon>新增 SOP 文档
+      </el-button>
+    </div>
+
+    <div class="ops-card" style="margin-bottom: 16px">
+      <div style="display: flex; gap: 10px; flex-wrap: wrap">
+        <el-input
+          v-model="q"
+          placeholder="搜索关键词（如：勒索病毒、ipconfig、UPS、投影）"
+          clearable
+          style="width: 300px"
+          @keyup.enter="loadArticles"
+          @clear="loadArticles"
+        />
+        <el-select v-model="category" placeholder="全部分类" clearable style="width: 170px" @change="loadArticles">
+          <el-option v-for="c in categories" :key="c" :label="c" :value="c" />
+        </el-select>
+        <el-button type="primary" plain @click="loadArticles">检索</el-button>
+      </div>
+    </div>
+
+    <div class="kb-grid">
+      <div v-for="a in articles" :key="a.id" class="ops-card kb-card">
+        <div class="kb-head">
+          <el-tag size="small" effect="plain">{{ a.category }}</el-tag>
+          <div>
+            <el-button link type="primary" size="small" @click="openEdit(a)">编辑</el-button>
+            <el-button link type="danger" size="small" @click="deleteArticle(a)">删除</el-button>
+          </div>
+        </div>
+        <h3 class="kb-title">{{ a.title }}</h3>
+        <p class="kb-summary">{{ a.summary }}</p>
+        <pre class="kb-content">{{ a.content }}</pre>
+        <div class="kb-foot">
+          <span v-if="a.tags">标签：{{ a.tags }}</span>
+          <span>更新：{{ a.updated_at.slice(0, 10) }}</span>
+        </div>
+      </div>
+    </div>
+
+    <el-dialog v-model="dialogVisible" :title="editingId ? '编辑 SOP 文档' : '新增 SOP 文档'" width="600px">
+      <el-form label-width="80px">
+        <el-form-item label="文档标题" required>
+          <el-input v-model="form.title" />
+        </el-form-item>
+        <el-form-item label="分类">
+          <el-select v-model="form.category" style="width: 100%">
+            <el-option v-for="c in categories" :key="c" :label="c" :value="c" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="标签">
+          <el-input v-model="form.tags" placeholder="逗号分隔，如：网络,DNS,排查" />
+        </el-form-item>
+        <el-form-item label="摘要">
+          <el-input v-model="form.summary" />
+        </el-form-item>
+        <el-form-item label="操作步骤" required>
+          <el-input v-model="form.content" type="textarea" :rows="8" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="saveArticle">保存</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { onMounted, reactive, ref } from 'vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { apiRequest } from '@/utils/api';
+
+interface Article {
+  id: number;
+  title: string;
+  category: string;
+  tags: string;
+  summary: string;
+  content: string;
+  updated_at: string;
+}
+
+const categories = ['信息安全应急', '网络故障排查', '机房基础设施', '系统与数据库运维', '桌面与行政支持'];
+const q = ref('');
+const category = ref('');
+const articles = ref<Article[]>([]);
+
+async function loadArticles() {
+  const params = new URLSearchParams();
+  if (q.value) params.set('q', q.value);
+  if (category.value) params.set('category', category.value);
+  const res = await apiRequest<{ articles: Article[] }>(`/api/knowledge?${params.toString()}`);
+  articles.value = res.articles;
+}
+
+const dialogVisible = ref(false);
+const editingId = ref<number | null>(null);
+const form = reactive({
+  title: '',
+  category: '桌面与行政支持',
+  tags: '',
+  summary: '',
+  content: ''
+});
+
+function openCreate() {
+  editingId.value = null;
+  Object.assign(form, { title: '', category: '桌面与行政支持', tags: '', summary: '', content: '' });
+  dialogVisible.value = true;
+}
+
+function openEdit(a: Article) {
+  editingId.value = a.id;
+  Object.assign(form, a);
+  dialogVisible.value = true;
+}
+
+async function saveArticle() {
+  try {
+    if (editingId.value) {
+      await apiRequest(`/api/knowledge/${editingId.value}`, {
+        method: 'PUT',
+        body: JSON.stringify(form)
+      });
+    } else {
+      await apiRequest('/api/knowledge', {
+        method: 'POST',
+        body: JSON.stringify(form)
+      });
+    }
+    ElMessage.success('保存成功');
+    dialogVisible.value = false;
+    await loadArticles();
+  } catch (err) {
+    ElMessage.error((err as Error).message);
+  }
+}
+
+async function deleteArticle(a: Article) {
+  try {
+    await ElMessageBox.confirm(`确认删除「${a.title}」吗？`, '删除确认', { type: 'warning' });
+    await apiRequest(`/api/knowledge/${a.id}`, { method: 'DELETE' });
+    ElMessage.success('已删除');
+    await loadArticles();
+  } catch {
+    // cancelled
+  }
+}
+
+onMounted(loadArticles);
+</script>
+
+<style scoped>
+.kb-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 960px) {
+  .kb-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.kb-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.kb-title {
+  margin: 10px 0 6px;
+  font-size: 16px;
+  color: var(--ops-navy);
+}
+
+.kb-summary {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--ops-muted);
+}
+
+.kb-content {
+  margin: 0;
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.65;
+  background: #f8fafc;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  color: #1e293b;
+}
+
+.kb-foot {
+  margin-top: 10px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--ops-muted);
+}
+</style>
