@@ -1,6 +1,7 @@
 import express from 'express';
 import { requireAuth } from '../auth.js';
 import { db, logAudit } from '../db.js';
+import { formatLocalDate } from '../utils.js';
 
 const router = express.Router();
 const ALLOWED_BASE_STATUS = new Set(['pass', 'warn', 'fail']);
@@ -32,8 +33,12 @@ router.put('/api/security/baselines/:id', requireAuth, (req, res) => {
     req.ip,
     `${existing.title} -> ${status}`
   );
+  const baselines = db.prepare('SELECT status FROM security_baselines').all();
+  const passCount = baselines.filter((b) => b.status === 'pass').length;
+  const score = baselines.length ? Math.round((passCount / baselines.length) * 100) : 100;
   return res.json({
-    baseline: db.prepare('SELECT * FROM security_baselines WHERE id = ?').get(id)
+    baseline: db.prepare('SELECT * FROM security_baselines WHERE id = ?').get(id),
+    score
   });
 });
 
@@ -46,10 +51,13 @@ router.get('/api/security/inspections', requireAuth, (req, res) => {
 
 router.post('/api/security/inspections', requireAuth, (req, res) => {
   const body = req.body || {};
-  const inspectDate = String(body.inspect_date || new Date().toISOString().slice(0, 10)).trim();
+  const inspectDate = String(body.inspect_date || formatLocalDate()).trim();
   const inspector = String(body.inspector || req.user.displayName || req.user.username).trim();
   const temperature = Number(body.temperature ?? 22.0);
   const humidity = Number(body.humidity ?? 46.0);
+  if (!Number.isFinite(temperature) || !Number.isFinite(humidity)) {
+    return res.status(400).json({ error: '温湿度必须为有效数值' });
+  }
   const upsStatus = String(body.ups_status || '正常').trim();
   const acStatus = String(body.ac_status || '正常').trim();
   const networkStatus = String(body.network_status || '正常').trim();

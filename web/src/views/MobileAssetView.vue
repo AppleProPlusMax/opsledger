@@ -17,7 +17,7 @@
         <section class="m-card">
           <div class="m-card-head">
             <span class="mono m-code">{{ asset.asset_code }}</span>
-            <el-tag size="small" :type="asset.status === 'in_use' ? 'success' : 'warning'">
+            <el-tag size="small" :type="statusTagType(asset.status)">
               {{ statusText(asset.status) }}
             </el-tag>
           </div>
@@ -92,7 +92,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { onMounted, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { apiRequest } from '@/utils/api';
@@ -127,6 +127,15 @@ const form = reactive({
 
 function statusText(s: string) {
   return ({ in_use: '正常在用', idle: '闲置备机', repairing: '维修中', scrapped: '已报废' } as Record<string, string>)[s] || s;
+}
+
+function statusTagType(s: string) {
+  return (
+    ({ in_use: 'success', idle: 'info', repairing: 'warning', scrapped: 'danger' } as Record<
+      string,
+      'success' | 'info' | 'warning' | 'danger'
+    >)[s] || 'info'
+  );
 }
 
 async function loadAsset() {
@@ -172,6 +181,7 @@ async function submitTicket() {
 }
 
 onMounted(loadAsset);
+watch(() => route.params.code, loadAsset);
 </script>
 
 <style scoped>

@@ -10,6 +10,7 @@ import {
   JWT_SECRET_ENV,
   WEBHOOK_URL_ENV
 } from './config.js';
+import { localDaysFromToday } from './utils.js';
 
 fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 
@@ -205,8 +206,7 @@ export function logAudit(actor, action, target = '', ip = '', detail = '') {
 }
 
 function daysFromToday(offsetDays) {
-  const d = new Date(Date.now() + offsetDays * 86400 * 1000);
-  return d.toISOString().slice(0, 10);
+  return localDaysFromToday(offsetDays);
 }
 
 function seedInitialData() {

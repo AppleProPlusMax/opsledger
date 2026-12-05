@@ -2,7 +2,7 @@
   <div>
     <div class="ops-page-header">
       <div>
-        <h2 class="ops-page-title">{{ greeting }}，管理员</h2>
+        <h2 class="ops-page-title">{{ greeting }}，{{ displayName }}</h2>
         <p class="ops-page-subtitle">实时汇聚服务器健康度、安全基线合规分、固定资产质保预警与工单处理进度 · 每 15 秒自动刷新</p>
       </div>
       <div style="display: flex; gap: 10px">
@@ -169,7 +169,8 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import * as echarts from 'echarts';
 import { ElMessage } from 'element-plus';
-import { apiRequest } from '@/utils/api';
+import { apiRequest, getSavedUser } from '@/utils/api';
+import { formatLocalTime } from '@/utils/date';
 
 interface HostItem {
   id: number;
@@ -230,6 +231,11 @@ const chartEl = ref<HTMLElement | null>(null);
 let chartInstance: echarts.ECharts | null = null;
 let refreshTimer: number | null = null;
 
+const displayName = computed(() => {
+  const user = getSavedUser();
+  return user?.displayName || user?.username || '管理员';
+});
+
 const greeting = computed(() => {
   const h = new Date().getHours();
   if (h < 6) return '夜深了';
@@ -261,59 +267,69 @@ function priorityLabel(p: string) {
   return ({ urgent: '紧急', high: '高优', normal: '常规', low: '低' } as Record<string, string>)[p] || p;
 }
 function priorityType(p: string) {
-  return ({ urgent: 'danger', high: 'warning', normal: '', low: 'info' } as Record<string, 'danger' | 'warning' | 'info' | ''>)[p] || '';
+  return (
+    ({ urgent: 'danger', high: 'warning', normal: 'primary', low: 'info' } as Record<
+      string,
+      'danger' | 'warning' | 'info' | 'primary'
+    >)[p] || 'primary'
+  );
 }
 
 async function loadHostChart() {
   if (!selectedHostId.value || !chartEl.value) return;
-  const res = await apiRequest<{
-    metrics: Array<{ recorded_at: string; cpu_usage: number; mem_usage: number; disk_usage: number }>;
-  }>(`/api/hosts/${selectedHostId.value}/metrics`);
+  try {
+    const res = await apiRequest<{
+      metrics: Array<{ recorded_at: string; cpu_usage: number; mem_usage: number; disk_usage: number }>;
+    }>(`/api/hosts/${selectedHostId.value}/metrics`);
 
-  if (!chartInstance) {
-    chartInstance = echarts.init(chartEl.value);
+    if (!chartEl.value) return;
+    if (!chartInstance) {
+      chartInstance = echarts.init(chartEl.value);
+    }
+    const labels = res.metrics.map((m) => formatLocalTime(m.recorded_at));
+    chartInstance.setOption({
+      textStyle: { fontFamily: 'inherit' },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: 'rgba(15,23,42,0.92)',
+        borderWidth: 0,
+        padding: [8, 12],
+        textStyle: { color: '#fff', fontSize: 12 },
+        axisPointer: { type: 'line', lineStyle: { color: '#c7d2fe' } }
+      },
+      legend: {
+        data: ['CPU %', '内存 %', '磁盘 %'],
+        top: 0,
+        right: 0,
+        icon: 'roundRect',
+        itemWidth: 10,
+        itemHeight: 10,
+        textStyle: { color: '#64748b' }
+      },
+      grid: { top: 36, left: 40, right: 12, bottom: 24 },
+      xAxis: {
+        type: 'category',
+        data: labels,
+        boundaryGap: false,
+        axisLine: { lineStyle: { color: '#e2e8f0' } },
+        axisTick: { show: false },
+        axisLabel: { color: '#94a3b8' }
+      },
+      yAxis: {
+        type: 'value',
+        max: 100,
+        axisLabel: { formatter: '{value}%', color: '#94a3b8' },
+        splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } }
+      },
+      series: [
+        areaSeries('CPU %', '#6366f1', res.metrics.map((m) => m.cpu_usage)),
+        areaSeries('内存 %', '#06b6d4', res.metrics.map((m) => m.mem_usage)),
+        areaSeries('磁盘 %', '#f59e0b', res.metrics.map((m) => m.disk_usage))
+      ]
+    });
+  } catch (err) {
+    ElMessage.error((err as Error).message);
   }
-  const labels = res.metrics.map((m) => m.recorded_at.slice(11, 19));
-  chartInstance.setOption({
-    textStyle: { fontFamily: 'inherit' },
-    tooltip: {
-      trigger: 'axis',
-      backgroundColor: 'rgba(15,23,42,0.92)',
-      borderWidth: 0,
-      padding: [8, 12],
-      textStyle: { color: '#fff', fontSize: 12 },
-      axisPointer: { type: 'line', lineStyle: { color: '#c7d2fe' } }
-    },
-    legend: {
-      data: ['CPU %', '内存 %', '磁盘 %'],
-      top: 0,
-      right: 0,
-      icon: 'roundRect',
-      itemWidth: 10,
-      itemHeight: 10,
-      textStyle: { color: '#64748b' }
-    },
-    grid: { top: 36, left: 40, right: 12, bottom: 24 },
-    xAxis: {
-      type: 'category',
-      data: labels,
-      boundaryGap: false,
-      axisLine: { lineStyle: { color: '#e2e8f0' } },
-      axisTick: { show: false },
-      axisLabel: { color: '#94a3b8' }
-    },
-    yAxis: {
-      type: 'value',
-      max: 100,
-      axisLabel: { formatter: '{value}%', color: '#94a3b8' },
-      splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } }
-    },
-    series: [
-      areaSeries('CPU %', '#6366f1', res.metrics.map((m) => m.cpu_usage)),
-      areaSeries('内存 %', '#06b6d4', res.metrics.map((m) => m.mem_usage)),
-      areaSeries('磁盘 %', '#f59e0b', res.metrics.map((m) => m.disk_usage))
-    ]
-  });
 }
 
 async function loadData() {

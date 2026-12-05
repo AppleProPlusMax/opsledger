@@ -95,11 +95,15 @@ const category = ref('');
 const articles = ref<Article[]>([]);
 
 async function loadArticles() {
-  const params = new URLSearchParams();
-  if (q.value) params.set('q', q.value);
-  if (category.value) params.set('category', category.value);
-  const res = await apiRequest<{ articles: Article[] }>(`/api/knowledge?${params.toString()}`);
-  articles.value = res.articles;
+  try {
+    const params = new URLSearchParams();
+    if (q.value) params.set('q', q.value);
+    if (category.value) params.set('category', category.value);
+    const res = await apiRequest<{ articles: Article[] }>(`/api/knowledge?${params.toString()}`);
+    articles.value = res.articles;
+  } catch (err) {
+    ElMessage.error((err as Error).message);
+  }
 }
 
 const dialogVisible = ref(false);
@@ -120,7 +124,13 @@ function openCreate() {
 
 function openEdit(a: Article) {
   editingId.value = a.id;
-  Object.assign(form, a);
+  Object.assign(form, {
+    title: a.title,
+    category: a.category,
+    tags: a.tags,
+    summary: a.summary,
+    content: a.content
+  });
   dialogVisible.value = true;
 }
 
@@ -151,8 +161,10 @@ async function deleteArticle(a: Article) {
     await apiRequest(`/api/knowledge/${a.id}`, { method: 'DELETE' });
     ElMessage.success('已删除');
     await loadArticles();
-  } catch {
-    // cancelled
+  } catch (err) {
+    if (err !== 'cancel' && err !== 'close') {
+      ElMessage.error((err as Error).message);
+    }
   }
 }
 

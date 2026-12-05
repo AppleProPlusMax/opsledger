@@ -1,22 +1,25 @@
 import express from 'express';
 import { requireAuth } from '../auth.js';
+import { computeEffectiveHosts } from '../collector.js';
 import { db } from '../db.js';
+import { localDaysFromToday } from '../utils.js';
 
 const router = express.Router();
 
 router.get('/api/dashboard/summary', requireAuth, (req, res) => {
-  const hosts = db.prepare('SELECT * FROM hosts ORDER BY is_local DESC, id ASC').all();
-  const onlineHosts = hosts.filter((h) => h.status === 'online').length;
-  const avgCpu = hosts.length
-    ? Number((hosts.reduce((sum, h) => sum + Number(h.cpu_usage || 0), 0) / hosts.length).toFixed(1))
+  const hosts = computeEffectiveHosts();
+  const onlineList = hosts.filter((h) => h.status === 'online');
+  const onlineHosts = onlineList.length;
+  const avgCpu = onlineHosts
+    ? Number((onlineList.reduce((sum, h) => sum + Number(h.cpu_usage || 0), 0) / onlineHosts).toFixed(1))
     : 0;
-  const avgMem = hosts.length
-    ? Number((hosts.reduce((sum, h) => sum + Number(h.mem_usage || 0), 0) / hosts.length).toFixed(1))
+  const avgMem = onlineHosts
+    ? Number((onlineList.reduce((sum, h) => sum + Number(h.mem_usage || 0), 0) / onlineHosts).toFixed(1))
     : 0;
 
   const assets = db.prepare('SELECT status, warranty_date FROM assets').all();
-  const today = new Date().toISOString().slice(0, 10);
-  const in90Days = new Date(Date.now() + 90 * 86400 * 1000).toISOString().slice(0, 10);
+  const today = localDaysFromToday(0);
+  const in90Days = localDaysFromToday(90);
 
   let warrantyExpiring = 0;
   let warrantyExpired = 0;

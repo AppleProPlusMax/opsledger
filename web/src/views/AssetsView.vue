@@ -45,22 +45,22 @@
       <div class="filter-bar">
         <el-input
           v-model="filters.q"
-          placeholder="搜索资产编号 / 设备名 / 型号 / 责任人 / 位置"
+          placeholder="搜索资产编号 / 设备名 / 型号 / 责任人"
           clearable
-          style="width: 280px"
+          class="filter-search"
           @keyup.enter="loadAssets"
           @clear="loadAssets"
         />
-        <el-select v-model="filters.category" placeholder="全部类别" clearable style="width: 130px" @change="loadAssets">
+        <el-select v-model="filters.category" placeholder="全部类别" clearable style="width: 118px" @change="loadAssets">
           <el-option v-for="c in categories" :key="c" :label="c" :value="c" />
         </el-select>
-        <el-select v-model="filters.status" placeholder="全部状态" clearable style="width: 120px" @change="loadAssets">
+        <el-select v-model="filters.status" placeholder="全部状态" clearable style="width: 110px" @change="loadAssets">
           <el-option label="在用" value="in_use" />
           <el-option label="闲置" value="idle" />
           <el-option label="维修中" value="repairing" />
           <el-option label="已报废" value="scrapped" />
         </el-select>
-        <el-select v-model="filters.warranty" placeholder="质保筛选" clearable style="width: 145px" @change="loadAssets">
+        <el-select v-model="filters.warranty" placeholder="质保筛选" clearable style="width: 130px" @change="loadAssets">
           <el-option label="90天内将过保" value="expiring" />
           <el-option label="已过保" value="expired" />
         </el-select>
@@ -68,44 +68,61 @@
       </div>
 
       <el-table :data="assets" v-loading="loading" stripe size="small">
-        <el-table-column prop="asset_code" label="资产编号" width="130">
+        <el-table-column type="expand" width="38">
           <template #default="{ row }">
-            <span class="mono" style="font-weight: 600">{{ row.asset_code }}</span>
+            <div class="expand-detail">
+              <div><span>序列号：</span><span class="mono">{{ row.serial_no || '-' }}</span></div>
+              <div><span>购入日期：</span>{{ row.purchase_date || '-' }}</div>
+              <div><span>存放位置：</span>{{ row.location || '-' }}</div>
+              <div><span>备注：</span>{{ row.remark || '-' }}</div>
+            </div>
           </template>
         </el-table-column>
-        <el-table-column prop="name" label="设备名称" min-width="150" />
-        <el-table-column prop="category" label="类别" width="95" />
-        <el-table-column prop="model" label="品牌型号" min-width="150" show-overflow-tooltip />
-        <el-table-column prop="department" label="使用部门" width="115" />
-        <el-table-column prop="owner" label="责任人" width="85" />
-        <el-table-column prop="location" label="存放位置" min-width="140" show-overflow-tooltip />
-        <el-table-column label="质保期" width="155">
+        <el-table-column label="资产 / 型号" min-width="175">
           <template #default="{ row }">
-            <span>{{ row.warranty_date || '-' }}</span>
+            <div class="cell-top">
+              <span class="mono" style="font-weight: 600">{{ row.asset_code }}</span>
+              <el-tag size="small" type="info">{{ row.category }}</el-tag>
+            </div>
+            <div class="cell-title">{{ row.name }}</div>
+            <div class="cell-sub">{{ row.model }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="使用部门 / 位置" min-width="130">
+          <template #default="{ row }">
+            <div>{{ row.department }} · {{ row.owner || '-' }}</div>
+            <div class="cell-sub cell-ellipsis" :title="row.location">{{ row.location || '-' }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="质保期" width="128">
+          <template #default="{ row }">
+            <div class="mono">{{ row.warranty_date || '-' }}</div>
             <el-tag
               v-if="warrantyBadge(row.warranty_date)"
               size="small"
               :type="warrantyBadge(row.warranty_date)!.type"
-              style="margin-left: 6px"
+              style="margin-top: 3px"
             >
               {{ warrantyBadge(row.warranty_date)!.label }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="88">
+        <el-table-column label="状态" width="72">
           <template #default="{ row }">
             <el-tag size="small" :type="statusTag(row.status).type">
               {{ statusTag(row.status).label }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="245" fixed="right">
+        <el-table-column label="操作" width="142">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="openQrDialog(row)">二维码</el-button>
-            <el-button link type="primary" size="small" @click="openTransferDialog(row)">调拨</el-button>
-            <el-button link type="primary" size="small" @click="openLogsDialog(row)">履历</el-button>
-            <el-button link type="primary" size="small" @click="openEditDialog(row)">编辑</el-button>
-            <el-button link type="danger" size="small" @click="deleteAsset(row)">删除</el-button>
+            <div class="op-actions">
+              <el-button link type="primary" size="small" @click="openQrDialog(row)">二维码</el-button>
+              <el-button link type="primary" size="small" @click="openTransferDialog(row)">调拨</el-button>
+              <el-button link type="primary" size="small" @click="openLogsDialog(row)">履历</el-button>
+              <el-button link type="primary" size="small" @click="openEditDialog(row)">编辑</el-button>
+              <el-button link type="danger" size="small" @click="deleteAsset(row)">删除</el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -250,7 +267,7 @@
         <el-timeline-item
           v-for="l in assetLogs"
           :key="l.id"
-          :timestamp="l.created_at.slice(0, 19).replace('T', ' ')"
+          :timestamp="formatLocalDateTime(l.created_at)"
           placement="top"
         >
           <div><strong>{{ l.action }}</strong> · 操作人：{{ l.operator }}</div>
@@ -282,10 +299,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { onMounted, reactive, ref } from 'vue';
 import QRCode from 'qrcode';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { apiRequest, downloadWithAuth } from '@/utils/api';
+import { formatLocalDate, formatLocalDateTime } from '@/utils/date';
 
 interface AssetRow {
   id: number;
@@ -307,39 +325,23 @@ const categories = ['台式机', '笔记本', '服务器', '网络设备', 'UPS'
 const loading = ref(false);
 const assets = ref<AssetRow[]>([]);
 const filters = reactive({ q: '', category: '', status: '', warranty: '' });
-
-const summary = computed(() => {
-  const today = new Date().toISOString().slice(0, 10);
-  const in90 = new Date(Date.now() + 90 * 86400 * 1000).toISOString().slice(0, 10);
-  let inUse = 0;
-  let repairing = 0;
-  let expiring = 0;
-  let expired = 0;
-  for (const a of assets.value) {
-    if (a.status === 'in_use') inUse++;
-    if (a.status === 'repairing') repairing++;
-    if (a.warranty_date) {
-      if (a.warranty_date < today) expired++;
-      else if (a.warranty_date <= in90) expiring++;
-    }
-  }
-  return { total: assets.value.length, inUse, repairing, expiring, expired };
-});
+const summary = ref({ total: 0, inUse: 0, repairing: 0, expiring: 0, expired: 0 });
+const nextCode = ref(`IT-${new Date().getFullYear()}-0001`);
 
 function statusTag(s: string) {
-  const map: Record<string, { label: string; type: '' | 'success' | 'warning' | 'danger' | 'info' }> = {
+  const map: Record<string, { label: string; type: 'info' | 'success' | 'warning' | 'danger' }> = {
     in_use: { label: '在用', type: 'success' },
     idle: { label: '闲置', type: 'info' },
     repairing: { label: '维修中', type: 'warning' },
     scrapped: { label: '已报废', type: 'danger' }
   };
-  return map[s] || { label: s, type: '' };
+  return map[s] || { label: s, type: 'info' };
 }
 
 function warrantyBadge(dateStr: string) {
   if (!dateStr) return null;
-  const today = new Date().toISOString().slice(0, 10);
-  const in90 = new Date(Date.now() + 90 * 86400 * 1000).toISOString().slice(0, 10);
+  const today = formatLocalDate();
+  const in90 = formatLocalDate(undefined, 90);
   if (dateStr < today) return { label: '已过保', type: 'danger' as const };
   if (dateStr <= in90) return { label: '临期', type: 'warning' as const };
   return null;
@@ -353,8 +355,14 @@ async function loadAssets() {
     if (filters.category) params.set('category', filters.category);
     if (filters.status) params.set('status', filters.status);
     if (filters.warranty) params.set('warranty', filters.warranty);
-    const res = await apiRequest<{ assets: AssetRow[] }>(`/api/assets?${params.toString()}`);
+    const res = await apiRequest<{
+      assets: AssetRow[];
+      summary?: typeof summary.value;
+      nextCode?: string;
+    }>(`/api/assets?${params.toString()}`);
     assets.value = res.assets;
+    if (res.summary) summary.value = res.summary;
+    if (res.nextCode) nextCode.value = res.nextCode;
   } catch (err) {
     ElMessage.error((err as Error).message);
   } finally {
@@ -382,7 +390,7 @@ const assetForm = reactive({
 function openCreateDialog() {
   editingId.value = null;
   Object.assign(assetForm, {
-    asset_code: `IT-2026-${String(assets.value.length + 1).padStart(4, '0')}`,
+    asset_code: nextCode.value,
     name: '',
     category: '台式机',
     model: '',
@@ -390,7 +398,7 @@ function openCreateDialog() {
     department: '信息科技部',
     owner: '',
     location: '',
-    purchase_date: new Date().toISOString().slice(0, 10),
+    purchase_date: formatLocalDate(),
     warranty_date: '',
     status: 'in_use',
     remark: ''
@@ -400,7 +408,20 @@ function openCreateDialog() {
 
 function openEditDialog(row: AssetRow) {
   editingId.value = row.id;
-  Object.assign(assetForm, row);
+  Object.assign(assetForm, {
+    asset_code: row.asset_code,
+    name: row.name,
+    category: row.category,
+    model: row.model,
+    serial_no: row.serial_no,
+    department: row.department,
+    owner: row.owner,
+    location: row.location,
+    purchase_date: row.purchase_date,
+    warranty_date: row.warranty_date,
+    status: row.status,
+    remark: row.remark
+  });
   formVisible.value = true;
 }
 
@@ -484,9 +505,13 @@ const logsVisible = ref(false);
 const assetLogs = ref<Array<{ id: number; action: string; operator: string; detail: string; created_at: string }>>([]);
 
 async function openLogsDialog(row: AssetRow) {
-  const res = await apiRequest<{ logs: typeof assetLogs.value }>(`/api/assets/${row.id}/logs`);
-  assetLogs.value = res.logs;
-  logsVisible.value = true;
+  try {
+    const res = await apiRequest<{ logs: typeof assetLogs.value }>(`/api/assets/${row.id}/logs`);
+    assetLogs.value = res.logs;
+    logsVisible.value = true;
+  } catch (err) {
+    ElMessage.error((err as Error).message);
+  }
 }
 
 async function deleteAsset(row: AssetRow) {
@@ -497,8 +522,10 @@ async function deleteAsset(row: AssetRow) {
     await apiRequest(`/api/assets/${row.id}`, { method: 'DELETE' });
     ElMessage.success('已删除');
     await loadAssets();
-  } catch {
-    // cancelled
+  } catch (err) {
+    if (err !== 'cancel' && err !== 'close') {
+      ElMessage.error((err as Error).message);
+    }
   }
 }
 
@@ -506,7 +533,7 @@ async function exportCsv() {
   try {
     await downloadWithAuth(
       '/api/assets/export',
-      `opsledger-assets-${new Date().toISOString().slice(0, 10)}.csv`
+      `opsledger-assets-${formatLocalDate()}.csv`
     );
   } catch (err) {
     ElMessage.error((err as Error).message);
@@ -523,6 +550,7 @@ function handleCsvFile(e: Event) {
   const reader = new FileReader();
   reader.onload = () => {
     importCsvText.value = String(reader.result || '');
+    input.value = '';
   };
   reader.readAsText(file, 'utf-8');
 }
@@ -555,6 +583,54 @@ onMounted(loadAssets);
   flex-wrap: wrap;
   gap: 10px;
   margin-bottom: 16px;
+}
+
+.filter-search {
+  flex: 1 1 200px;
+  min-width: 200px;
+  max-width: 280px;
+}
+
+.expand-detail {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 24px;
+  padding: 10px 24px;
+  font-size: 12.5px;
+  color: var(--ops-text-2);
+  background: #fafbfc;
+}
+.expand-detail span:first-child {
+  color: var(--ops-muted);
+}
+
+.cell-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cell-title {
+  font-weight: 500;
+  color: var(--ops-text);
+  margin-top: 2px;
+}
+.cell-sub {
+  font-size: 12px;
+  color: var(--ops-muted);
+  margin-top: 1px;
+}
+.cell-ellipsis {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.op-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.op-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 
 .qr-label-card {

@@ -2,6 +2,7 @@ import express from 'express';
 import { requireAuth } from '../auth.js';
 import { sendWebhook } from '../collector.js';
 import { db, logAudit } from '../db.js';
+import { formatLocalDate } from '../utils.js';
 
 const router = express.Router();
 
@@ -9,16 +10,19 @@ const ALLOWED_PRIORITIES = new Set(['urgent', 'high', 'normal', 'low']);
 const ALLOWED_STATUSES = new Set(['open', 'in_progress', 'resolved', 'closed']);
 
 function generateTicketNo() {
-  const datePart = new Date().toISOString().slice(0, 10).replaceAll('-', '');
+  const datePart = formatLocalDate().replaceAll('-', '');
   const prefix = `TK-${datePart}-`;
   const count = db
     .prepare('SELECT COUNT(*) AS cnt FROM tickets WHERE ticket_no LIKE ?')
     .get(`${prefix}%`).cnt;
-  const seq = String(count + 1).padStart(3, '0');
-  const randomSuffix = Math.floor(Math.random() * 90 + 10);
-  const candidate = `${prefix}${seq}`;
-  const exists = db.prepare('SELECT id FROM tickets WHERE ticket_no = ?').get(candidate);
-  return exists ? `${prefix}${seq}${randomSuffix}` : candidate;
+  let seq = count + 1;
+  let candidate = `${prefix}${String(seq).padStart(3, '0')}`;
+  const checkStmt = db.prepare('SELECT id FROM tickets WHERE ticket_no = ?');
+  while (checkStmt.get(candidate)) {
+    seq += 1;
+    candidate = `${prefix}${String(seq).padStart(3, '0')}`;
+  }
+  return candidate;
 }
 
 router.get('/api/tickets', requireAuth, (req, res) => {
@@ -103,6 +107,9 @@ router.put('/api/tickets/:id', requireAuth, (req, res) => {
   const priority = ALLOWED_PRIORITIES.has(body.priority) ? body.priority : existing.priority;
   const resolution = String(body.resolution ?? existing.resolution).trim();
   const title = String(body.title ?? existing.title).trim();
+  if (!title) {
+    return res.status(400).json({ error: '故障标题不能为空' });
+  }
   const now = new Date().toISOString();
 
   db.prepare(

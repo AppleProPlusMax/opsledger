@@ -22,16 +22,20 @@
           />
 
           <el-table :data="baselines" size="small" stripe>
-            <el-table-column prop="code" label="编号" width="90" />
-            <el-table-column prop="category" label="安全域" width="130" />
-            <el-table-column label="核查项目与加固命令" min-width="280">
+            <el-table-column label="编号 / 安全域" width="135">
+              <template #default="{ row }">
+                <div class="mono" style="font-weight: 600">{{ row.code }}</div>
+                <div class="cell-sub">{{ row.category }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="核查项目与加固命令" min-width="250">
               <template #default="{ row }">
                 <div style="font-weight: 600; color: var(--ops-text)">{{ row.title }}</div>
                 <div style="font-size: 12px; color: #64748b; margin-top: 2px">{{ row.description }}</div>
                 <code v-if="row.command_hint" class="cmd-hint">{{ row.command_hint }}</code>
               </template>
             </el-table-column>
-            <el-table-column label="合规状态" width="120">
+            <el-table-column label="合规状态" width="105">
               <template #default="{ row }">
                 <el-select
                   v-model="row.status"
@@ -44,7 +48,7 @@
                 </el-select>
               </template>
             </el-table-column>
-            <el-table-column label="核查说明" min-width="190">
+            <el-table-column label="核查说明" min-width="175">
               <template #default="{ row }">
                 <el-input
                   v-model="row.note"
@@ -53,7 +57,7 @@
                 />
               </template>
             </el-table-column>
-            <el-table-column prop="checked_by" label="核查人" width="85" />
+            <el-table-column prop="checked_by" label="核查人" width="80" />
           </el-table>
         </el-tab-pane>
 
@@ -65,39 +69,54 @@
           </div>
 
           <el-table :data="inspections" size="small" stripe>
-            <el-table-column prop="inspect_date" label="巡检日期" width="110" />
-            <el-table-column prop="inspector" label="巡检人" width="85" />
-            <el-table-column label="温湿度" width="120">
+            <el-table-column label="日期 / 巡检人" width="108">
+              <template #default="{ row }">
+                <div class="mono" style="font-weight: 600">{{ row.inspect_date }}</div>
+                <div class="cell-sub">{{ row.inspector }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="温湿度" width="98">
               <template #default="{ row }">{{ row.temperature }}℃ / {{ row.humidity }}%</template>
             </el-table-column>
-            <el-table-column prop="ups_status" label="UPS电源" width="85" />
-            <el-table-column prop="ac_status" label="精密空调" width="85" />
-            <el-table-column prop="network_status" label="网络设备" width="85" />
-            <el-table-column prop="backup_status" label="备份校验" width="85" />
-            <el-table-column prop="security_status" label="门禁安全" width="85" />
-            <el-table-column label="综合结论" width="85">
+            <el-table-column label="基础设施核查" min-width="230">
+              <template #default="{ row }">
+                <div class="insp-tags">
+                  <el-tag size="small" :type="inspTagType(row.ups_status)">UPS {{ row.ups_status }}</el-tag>
+                  <el-tag size="small" :type="inspTagType(row.ac_status)">空调 {{ row.ac_status }}</el-tag>
+                  <el-tag size="small" :type="inspTagType(row.network_status)">网络 {{ row.network_status }}</el-tag>
+                  <el-tag size="small" :type="inspTagType(row.backup_status)">备份 {{ row.backup_status }}</el-tag>
+                  <el-tag size="small" :type="inspTagType(row.security_status)">门禁 {{ row.security_status }}</el-tag>
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column label="结论" width="66">
               <template #default="{ row }">
                 <el-tag size="small" :type="row.result === '正常' ? 'success' : 'warning'">
                   {{ row.result }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="remark" label="巡检备注" min-width="200" show-overflow-tooltip />
+            <el-table-column prop="remark" label="巡检备注" min-width="110" show-overflow-tooltip />
+            <el-table-column label="操作" width="60">
+              <template #default="{ row }">
+                <el-button link type="danger" size="small" @click="deleteInspection(row)">删除</el-button>
+              </template>
+            </el-table-column>
           </el-table>
         </el-tab-pane>
 
         <el-tab-pane label="操作审计日志" name="audit">
           <el-table :data="auditLogs" size="small" stripe>
-            <el-table-column label="操作时间" width="165">
+            <el-table-column label="操作时间" width="148">
               <template #default="{ row }">
-                <span class="mono">{{ row.created_at.slice(0, 19).replace('T', ' ') }}</span>
+                <span class="mono">{{ formatLocalDateTime(row.created_at) }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="actor" label="操作主体" width="105" />
-            <el-table-column prop="action" label="动作类型" width="125" />
-            <el-table-column prop="target" label="操作对象" width="145" />
-            <el-table-column prop="ip" label="来源 IP" width="130" />
-            <el-table-column prop="detail" label="变更详情" min-width="240" show-overflow-tooltip />
+            <el-table-column prop="actor" label="操作主体" width="84" />
+            <el-table-column prop="action" label="动作类型" width="102" />
+            <el-table-column prop="target" label="操作对象" width="105" show-overflow-tooltip />
+            <el-table-column prop="ip" label="来源 IP" width="112" show-overflow-tooltip />
+            <el-table-column prop="detail" label="变更详情" min-width="120" show-overflow-tooltip />
           </el-table>
         </el-tab-pane>
       </el-tabs>
@@ -188,8 +207,9 @@
 
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
-import { ElMessage } from 'element-plus';
-import { apiRequest } from '@/utils/api';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { apiRequest, getSavedUser } from '@/utils/api';
+import { formatLocalDate, formatLocalDateTime } from '@/utils/date';
 
 interface BaselineRow {
   id: number;
@@ -203,42 +223,83 @@ interface BaselineRow {
   note: string;
 }
 
+interface InspectionRow {
+  id: number;
+  inspect_date: string;
+  inspector: string;
+  temperature: number;
+  humidity: number;
+  ups_status: string;
+  ac_status: string;
+  network_status: string;
+  backup_status: string;
+  security_status: string;
+  result: string;
+  remark: string;
+}
+
 const activeTab = ref('baselines');
 const score = ref(100);
 const baselines = ref<BaselineRow[]>([]);
-const inspections = ref<Array<Record<string, unknown>>>([]);
+const inspections = ref<InspectionRow[]>([]);
 const auditLogs = ref<Array<Record<string, string>>>([]);
+const savedMap = new Map<number, { status: string; note: string }>();
+
+function inspTagType(val: string): 'success' | 'warning' | 'danger' {
+  if (val === '正常') return 'success';
+  if (val === '关注') return 'warning';
+  return 'danger';
+}
 
 async function loadAll() {
-  const [bRes, iRes, aRes] = await Promise.all([
-    apiRequest<{ baselines: BaselineRow[]; score: number }>('/api/security/baselines'),
-    apiRequest<{ inspections: Array<Record<string, unknown>> }>('/api/security/inspections'),
-    apiRequest<{ logs: Array<Record<string, string>> }>('/api/security/audit-logs')
-  ]);
-  baselines.value = bRes.baselines;
-  score.value = bRes.score;
-  inspections.value = iRes.inspections;
-  auditLogs.value = aRes.logs;
+  try {
+    const [bRes, iRes, aRes] = await Promise.all([
+      apiRequest<{ baselines: BaselineRow[]; score: number }>('/api/security/baselines'),
+      apiRequest<{ inspections: InspectionRow[] }>('/api/security/inspections'),
+      apiRequest<{ logs: Array<Record<string, string>> }>('/api/security/audit-logs')
+    ]);
+    baselines.value = bRes.baselines;
+    savedMap.clear();
+    for (const b of bRes.baselines) {
+      savedMap.set(b.id, { status: b.status, note: (b.note || '').trim() });
+    }
+    score.value = bRes.score;
+    inspections.value = iRes.inspections;
+    auditLogs.value = aRes.logs;
+  } catch (err) {
+    ElMessage.error((err as Error).message);
+  }
 }
 
 async function updateBaseline(row: BaselineRow) {
+  const cleanNote = (row.note || '').trim();
+  const prev = savedMap.get(row.id);
+  if (prev && prev.status === row.status && prev.note === cleanNote) {
+    return;
+  }
   try {
-    await apiRequest(`/api/security/baselines/${row.id}`, {
-      method: 'PUT',
-      body: JSON.stringify({ status: row.status, note: row.note })
-    });
-    const bRes = await apiRequest<{ baselines: BaselineRow[]; score: number }>('/api/security/baselines');
-    score.value = bRes.score;
+    const res = await apiRequest<{ baseline: BaselineRow; score: number }>(
+      `/api/security/baselines/${row.id}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ status: row.status, note: cleanNote })
+      }
+    );
+    row.checked_by = res.baseline.checked_by;
+    row.note = res.baseline.note;
+    score.value = res.score;
+    savedMap.set(row.id, { status: res.baseline.status, note: (res.baseline.note || '').trim() });
     ElMessage.success(`已更新 ${row.code}`);
   } catch (err) {
     ElMessage.error((err as Error).message);
   }
 }
 
+const currentUser = getSavedUser();
 const inspVisible = ref(false);
 const inspForm = reactive({
-  inspect_date: new Date().toISOString().slice(0, 10),
-  inspector: '戴浩',
+  inspect_date: formatLocalDate(),
+  inspector: currentUser?.displayName || currentUser?.username || '管理员',
   temperature: 22.0,
   humidity: 46.0,
   ups_status: '正常',
@@ -258,9 +319,27 @@ async function submitInspection() {
     });
     ElMessage.success('巡检记录已归档');
     inspVisible.value = false;
+    inspForm.remark = '';
     await loadAll();
   } catch (err) {
     ElMessage.error((err as Error).message);
+  }
+}
+
+async function deleteInspection(row: InspectionRow) {
+  try {
+    await ElMessageBox.confirm(
+      `确认删除 ${row.inspect_date} 的巡检记录吗？`,
+      '删除确认',
+      { type: 'warning' }
+    );
+    await apiRequest(`/api/security/inspections/${row.id}`, { method: 'DELETE' });
+    ElMessage.success('已删除');
+    await loadAll();
+  } catch (err) {
+    if (err !== 'cancel' && err !== 'close') {
+      ElMessage.error((err as Error).message);
+    }
   }
 }
 
@@ -293,5 +372,17 @@ onMounted(loadAll);
   white-space: pre-wrap;
   word-break: break-all;
   max-width: 100%;
+}
+
+.cell-sub {
+  font-size: 12px;
+  color: var(--ops-muted);
+  margin-top: 1px;
+}
+
+.insp-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 </style>

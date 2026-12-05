@@ -52,6 +52,9 @@ router.put('/api/knowledge/:id', requireAuth, (req, res) => {
   const tags = String(body.tags ?? existing.tags).trim();
   const summary = String(body.summary ?? existing.summary).trim();
   const content = String(body.content ?? existing.content).trim();
+  if (!title || !content) {
+    return res.status(400).json({ error: '文档标题与正文内容不能为空' });
+  }
   const now = new Date().toISOString();
 
   db.prepare(

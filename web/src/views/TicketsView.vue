@@ -32,64 +32,81 @@
       </div>
 
       <el-table :data="tickets" v-loading="loading" stripe size="small">
-        <el-table-column prop="ticket_no" label="工单编号" width="150">
+        <el-table-column type="expand" width="38">
           <template #default="{ row }">
-            <span class="mono" style="font-weight: 600">{{ row.ticket_no }}</span>
+            <div class="expand-detail">
+              <div><span>联系电话：</span><span class="mono">{{ row.phone || '-' }}</span></div>
+              <div><span>创建时间：</span><span class="mono">{{ formatLocalDateTime(row.created_at) }}</span></div>
+              <div class="span-2"><span>详细描述：</span>{{ row.description || '-' }}</div>
+              <div class="span-2"><span>处置说明：</span>{{ row.resolution || '暂未填写' }}</div>
+            </div>
           </template>
         </el-table-column>
-        <el-table-column label="优先级" width="85">
+        <el-table-column label="工单 / 分类" width="165">
           <template #default="{ row }">
-            <el-tag size="small" :type="priorityTag(row.priority).type">
-              {{ priorityTag(row.priority).label }}
-            </el-tag>
+            <div class="cell-top">
+              <span class="mono" style="font-weight: 600">{{ row.ticket_no }}</span>
+              <el-tag size="small" :type="priorityTag(row.priority).type">
+                {{ priorityTag(row.priority).label }}
+              </el-tag>
+            </div>
+            <div class="cell-sub">{{ row.category }}</div>
           </template>
         </el-table-column>
-        <el-table-column prop="category" label="故障分类" width="130" />
-        <el-table-column prop="title" label="故障摘要" min-width="220" show-overflow-tooltip />
-        <el-table-column prop="asset_code" label="关联资产" width="125" />
-        <el-table-column label="报修部门 / 联系人" width="155">
+        <el-table-column label="故障摘要" min-width="175">
           <template #default="{ row }">
-            {{ row.department || '-' }} / {{ row.reporter }}
+            <div class="cell-title">{{ row.title }}</div>
+            <div v-if="row.asset_code || row.resolution" class="cell-meta">
+              <span v-if="row.asset_code" class="mono asset-chip">{{ row.asset_code }}</span>
+              <span v-if="row.resolution" class="cell-sub cell-ellipsis" :title="row.resolution">{{ row.resolution }}</span>
+            </div>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="95">
+        <el-table-column label="报修人 / 部门" width="110">
+          <template #default="{ row }">
+            <div>{{ row.reporter }}</div>
+            <div class="cell-sub">{{ row.department || '-' }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="76">
           <template #default="{ row }">
             <el-tag size="small" effect="plain" :type="statusTag(row.status).type">
               {{ statusTag(row.status).label }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="resolution" label="处置说明" min-width="180" show-overflow-tooltip />
-        <el-table-column label="操作" width="210" fixed="right">
+        <el-table-column label="操作" width="125">
           <template #default="{ row }">
-            <el-button
-              v-if="row.status === 'open'"
-              link
-              type="warning"
-              size="small"
-              @click="quickProgress(row, 'in_progress')"
-            >
-              接单处理
-            </el-button>
-            <el-button
-              v-if="row.status === 'open' || row.status === 'in_progress'"
-              link
-              type="success"
-              size="small"
-              @click="openResolveDialog(row)"
-            >
-              填写方案并解决
-            </el-button>
-            <el-button
-              v-if="row.status === 'resolved'"
-              link
-              type="info"
-              size="small"
-              @click="quickProgress(row, 'closed')"
-            >
-              归档
-            </el-button>
-            <el-button link type="danger" size="small" @click="deleteTicket(row)">删除</el-button>
+            <div class="op-actions">
+              <el-button
+                v-if="row.status === 'open'"
+                link
+                type="warning"
+                size="small"
+                @click="quickProgress(row, 'in_progress')"
+              >
+                接单
+              </el-button>
+              <el-button
+                v-if="row.status === 'open' || row.status === 'in_progress'"
+                link
+                type="success"
+                size="small"
+                @click="openResolveDialog(row)"
+              >
+                解决
+              </el-button>
+              <el-button
+                v-if="row.status === 'resolved'"
+                link
+                type="info"
+                size="small"
+                @click="quickProgress(row, 'closed')"
+              >
+                归档
+              </el-button>
+              <el-button link type="danger" size="small" @click="deleteTicket(row)">删除</el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -164,6 +181,7 @@
 import { onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { apiRequest } from '@/utils/api';
+import { formatLocalDateTime } from '@/utils/date';
 
 interface TicketRow {
   id: number;
@@ -178,6 +196,7 @@ interface TicketRow {
   description: string;
   status: string;
   resolution: string;
+  created_at: string;
 }
 
 const loading = ref(false);
@@ -186,13 +205,13 @@ const statusFilter = ref('');
 const keyword = ref('');
 
 function priorityTag(p: string) {
-  const m: Record<string, { label: string; type: 'danger' | 'warning' | 'info' | '' }> = {
+  const m: Record<string, { label: string; type: 'danger' | 'warning' | 'info' | 'primary' }> = {
     urgent: { label: '紧急', type: 'danger' },
     high: { label: '高优', type: 'warning' },
-    normal: { label: '常规', type: '' },
+    normal: { label: '常规', type: 'primary' },
     low: { label: '低', type: 'info' }
   };
-  return m[p] || { label: p, type: '' };
+  return m[p] || { label: p, type: 'primary' };
 }
 
 function statusTag(s: string) {
@@ -233,6 +252,10 @@ const newForm = reactive({
 });
 
 async function submitCreate() {
+  if (!newForm.title.trim() || !newForm.reporter.trim()) {
+    ElMessage.warning('请填写故障简述和报修人');
+    return;
+  }
   try {
     await apiRequest('/api/tickets', { method: 'POST', body: JSON.stringify(newForm) });
     ElMessage.success('工单登记成功');
@@ -300,8 +323,10 @@ async function deleteTicket(row: TicketRow) {
     await apiRequest(`/api/tickets/${row.id}`, { method: 'DELETE' });
     ElMessage.success('已删除');
     await loadTickets();
-  } catch {
-    // cancelled
+  } catch (err) {
+    if (err !== 'cancel' && err !== 'close') {
+      ElMessage.error((err as Error).message);
+    }
   }
 }
 
@@ -315,5 +340,62 @@ onMounted(loadTickets);
   flex-wrap: wrap;
   gap: 10px;
   margin-bottom: 14px;
+}
+
+.expand-detail {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 24px;
+  padding: 10px 24px;
+  font-size: 12.5px;
+  color: var(--ops-text-2);
+  background: #fafbfc;
+}
+.expand-detail .span-2 {
+  grid-column: 1 / -1;
+}
+.expand-detail span:first-child {
+  color: var(--ops-muted);
+}
+
+.cell-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cell-title {
+  font-weight: 500;
+  color: var(--ops-text);
+}
+.cell-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 3px;
+}
+.asset-chip {
+  font-size: 11.5px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--ops-primary-50);
+  color: var(--ops-primary);
+  flex-shrink: 0;
+}
+.cell-sub {
+  font-size: 12px;
+  color: var(--ops-muted);
+}
+.cell-ellipsis {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.op-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+.op-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 </style>

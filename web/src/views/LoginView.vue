@@ -117,7 +117,8 @@ async function handleLogin() {
     });
     setAuth(res.token, res.user);
     ElMessage.success('登录成功');
-    const redirect = String(route.query.redirect || '/dashboard');
+    const rawRedirect = typeof route.query.redirect === 'string' ? route.query.redirect : '';
+    const redirect = rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') ? rawRedirect : '/dashboard';
     await router.push(redirect);
   } catch (err) {
     ElMessage.error((err as Error).message);

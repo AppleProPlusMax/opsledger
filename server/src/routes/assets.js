@@ -1,6 +1,7 @@
 import express from 'express';
 import { requireAuth } from '../auth.js';
 import { db, logAudit } from '../db.js';
+import { formatLocalDate, localDaysFromToday } from '../utils.js';
 
 const router = express.Router();
 
@@ -102,7 +103,7 @@ router.get('/api/assets/export', requireAuth, (req, res) => {
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader(
     'Content-Disposition',
-    `attachment; filename="opsledger-assets-${new Date().toISOString().slice(0, 10)}.csv"`
+    `attachment; filename="opsledger-assets-${formatLocalDate()}.csv"`
   );
   res.send('\uFEFF' + lines.join('\r\n'));
 });
@@ -136,19 +137,20 @@ router.post('/api/assets/import', requireAuth, (req, res) => {
     }
 
     const revStatus = { 在用: 'in_use', 闲置: 'idle', 维修中: 'repairing', 已报废: 'scrapped' };
+    const stripCsvEscape = (v) => String(v ?? '').replace(/^'(?=[=+\-@\t\r])/, '');
     items = table.slice(1).map((cols) => ({
       asset_code: (cols[idxCode] || '').replace(/^'/, ''),
-      name: cols[idxName] || '',
-      category: idxCat >= 0 ? cols[idxCat] || '台式机' : '台式机',
-      model: idxModel >= 0 ? cols[idxModel] || '' : '',
-      serial_no: idxSn >= 0 ? cols[idxSn] || '' : '',
-      department: idxDept >= 0 ? cols[idxDept] || '综合管理部' : '综合管理部',
-      owner: idxOwner >= 0 ? cols[idxOwner] || '' : '',
-      location: idxLoc >= 0 ? cols[idxLoc] || '' : '',
-      purchase_date: idxPurchase >= 0 ? cols[idxPurchase] || '' : '',
-      warranty_date: idxWarranty >= 0 ? cols[idxWarranty] || '' : '',
+      name: stripCsvEscape(cols[idxName] || ''),
+      category: idxCat >= 0 ? stripCsvEscape(cols[idxCat] || '') || '台式机' : '台式机',
+      model: idxModel >= 0 ? stripCsvEscape(cols[idxModel] || '') : '',
+      serial_no: idxSn >= 0 ? stripCsvEscape(cols[idxSn] || '') : '',
+      department: idxDept >= 0 ? stripCsvEscape(cols[idxDept] || '') || '综合管理部' : '综合管理部',
+      owner: idxOwner >= 0 ? stripCsvEscape(cols[idxOwner] || '') : '',
+      location: idxLoc >= 0 ? stripCsvEscape(cols[idxLoc] || '') : '',
+      purchase_date: idxPurchase >= 0 ? stripCsvEscape(cols[idxPurchase] || '') : '',
+      warranty_date: idxWarranty >= 0 ? stripCsvEscape(cols[idxWarranty] || '') : '',
       status: idxStatus >= 0 ? revStatus[cols[idxStatus]] || cols[idxStatus] || 'in_use' : 'in_use',
-      remark: idxRemark >= 0 ? cols[idxRemark] || '' : ''
+      remark: idxRemark >= 0 ? stripCsvEscape(cols[idxRemark] || '') : ''
     }));
   }
 
@@ -243,10 +245,41 @@ router.get('/api/assets', requireAuth, (req, res) => {
   const department = String(req.query.department || '').trim();
   const warranty = String(req.query.warranty || '').trim();
 
-  let rows = db.prepare('SELECT * FROM assets ORDER BY id DESC').all();
-  const today = new Date().toISOString().slice(0, 10);
-  const in90Days = new Date(Date.now() + 90 * 86400 * 1000).toISOString().slice(0, 10);
+  const allRows = db.prepare('SELECT * FROM assets ORDER BY id DESC').all();
+  const today = localDaysFromToday(0);
+  const in90Days = localDaysFromToday(90);
 
+  let inUse = 0;
+  let repairing = 0;
+  let expiring = 0;
+  let expired = 0;
+  const currentYear = String(new Date().getFullYear());
+  const codePattern = new RegExp(`^IT-${currentYear}-(\\d+)$`);
+  let maxSeq = 0;
+
+  for (const a of allRows) {
+    if (a.status === 'in_use') inUse++;
+    if (a.status === 'repairing') repairing++;
+    if (a.warranty_date) {
+      if (a.warranty_date < today) expired++;
+      else if (a.warranty_date <= in90Days) expiring++;
+    }
+    const m = String(a.asset_code || '').match(codePattern);
+    if (m) {
+      const seq = Number(m[1]);
+      if (seq > maxSeq) maxSeq = seq;
+    }
+  }
+  const summary = {
+    total: allRows.length,
+    inUse,
+    repairing,
+    expiring,
+    expired
+  };
+  const nextCode = `IT-${currentYear}-${String(maxSeq + 1).padStart(4, '0')}`;
+
+  let rows = allRows;
   if (q) {
     rows = rows.filter((a) =>
       [a.asset_code, a.name, a.model, a.serial_no, a.owner, a.department, a.location]
@@ -264,7 +297,7 @@ router.get('/api/assets', requireAuth, (req, res) => {
     rows = rows.filter((a) => a.warranty_date && a.warranty_date >= today && a.warranty_date <= in90Days);
   }
 
-  res.json({ assets: rows });
+  res.json({ assets: rows, summary, nextCode });
 });
 
 router.post('/api/assets', requireAuth, (req, res) => {
@@ -342,6 +375,9 @@ router.put('/api/assets/:id', requireAuth, (req, res) => {
   const warrantyDate = String(body.warranty_date ?? existing.warranty_date).trim();
   const status = ALLOWED_STATUS.has(body.status) ? body.status : existing.status;
   const remark = String(body.remark ?? existing.remark).trim();
+  if (!name || !model) {
+    return res.status(400).json({ error: '设备名称和品牌型号不能为空' });
+  }
   const now = new Date().toISOString();
 
   db.prepare(

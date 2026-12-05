@@ -64,12 +64,31 @@ function getPrimaryIp() {
   return '127.0.0.1';
 }
 
-export async function sendWebhook(title, content) {
-  const url = getSetting('webhook_url', '').trim();
+const DEMO_KEYS = new Set(['shanghai-app-01', 'branch-db-01']);
+
+/** Compute live online/offline status across all hosts (stale > 120s => offline). */
+export function computeEffectiveHosts() {
+  const rows = db.prepare('SELECT * FROM hosts ORDER BY is_local DESC, id ASC').all();
+  const nowMs = Date.now();
+  return rows.map((row) => {
+    if (row.is_local === 1 || DEMO_KEYS.has(row.host_key)) {
+      return row;
+    }
+    const lastMs = Date.parse(row.last_seen_at || '');
+    const stale = Number.isNaN(lastMs) || nowMs - lastMs > 120 * 1000;
+    return {
+      ...row,
+      status: stale ? 'offline' : 'online'
+    };
+  });
+}
+
+export async function sendWebhook(title, content, override = {}) {
+  const url = String(override.url ?? getSetting('webhook_url', '')).trim();
   if (!url) {
     return { sent: false, reason: 'Webhook URL 未配置' };
   }
-  const type = getSetting('webhook_type', 'wecom');
+  const type = String(override.type ?? getSetting('webhook_type', 'wecom')).trim();
   let body;
   if (type === 'dingtalk') {
     body = {

@@ -1,26 +1,9 @@
 import express from 'express';
 import { requireAgentToken, requireAuth } from '../auth.js';
-import { evaluateAlerts, sendWebhook } from '../collector.js';
+import { computeEffectiveHosts, evaluateAlerts, sendWebhook } from '../collector.js';
 import { db, getSetting, logAudit, setSetting } from '../db.js';
 
 const router = express.Router();
-const DEMO_KEYS = new Set(['shanghai-app-01', 'branch-db-01']);
-
-function computeEffectiveHosts() {
-  const rows = db.prepare('SELECT * FROM hosts ORDER BY is_local DESC, id ASC').all();
-  const nowMs = Date.now();
-  return rows.map((row) => {
-    if (row.is_local === 1 || DEMO_KEYS.has(row.host_key)) {
-      return row;
-    }
-    const lastMs = Date.parse(row.last_seen_at || '');
-    const stale = Number.isNaN(lastMs) || nowMs - lastMs > 120 * 1000;
-    return {
-      ...row,
-      status: stale ? 'offline' : 'online'
-    };
-  });
-}
 
 router.get('/api/hosts', requireAuth, (req, res) => {
   res.json({ hosts: computeEffectiveHosts() });
@@ -246,12 +229,14 @@ router.put('/api/settings/monitor', requireAuth, (req, res) => {
 router.post('/api/settings/webhook-test', requireAuth, async (req, res) => {
   const tempUrl = String(req.body?.webhook_url || '').trim();
   const tempType = String(req.body?.webhook_type || '').trim();
-  if (tempUrl) setSetting('webhook_url', tempUrl);
-  if (tempType) setSetting('webhook_type', tempType);
 
   const result = await sendWebhook(
     'OpsLedger 告警通道测试',
-    `操作人：${req.user.displayName || req.user.username}\n状态：企业告警通道连通性测试成功（${new Date().toLocaleString('zh-CN')}）`
+    `操作人：${req.user.displayName || req.user.username}\n状态：企业告警通道连通性测试成功（${new Date().toLocaleString('zh-CN')}）`,
+    {
+      ...(tempUrl ? { url: tempUrl } : {}),
+      ...(tempType ? { type: tempType } : {})
+    }
   );
   if (!result.sent) {
     return res.status(400).json({ error: result.reason || '发送失败' });

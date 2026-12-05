@@ -44,17 +44,17 @@
         <div class="bars">
           <div class="bar-row">
             <span class="bar-label">CPU</span>
-            <el-progress :percentage="Math.min(100, h.cpu_usage)" :show-text="false" :stroke-width="6" :color="barColor(h.cpu_usage, '#6366f1')" />
+            <el-progress :percentage="Math.min(100, h.cpu_usage)" :show-text="false" :stroke-width="6" :color="barColor(h.cpu_usage, '#6366f1', settingsForm.alert_cpu_threshold)" />
             <span class="bar-val">{{ h.cpu_usage }}%</span>
           </div>
           <div class="bar-row">
             <span class="bar-label">内存</span>
-            <el-progress :percentage="Math.min(100, h.mem_usage)" :show-text="false" :stroke-width="6" :color="barColor(h.mem_usage, '#06b6d4')" />
+            <el-progress :percentage="Math.min(100, h.mem_usage)" :show-text="false" :stroke-width="6" :color="barColor(h.mem_usage, '#06b6d4', settingsForm.alert_mem_threshold)" />
             <span class="bar-val">{{ h.mem_usage }}%</span>
           </div>
           <div class="bar-row">
             <span class="bar-label">磁盘</span>
-            <el-progress :percentage="Math.min(100, h.disk_usage)" :show-text="false" :stroke-width="6" :color="barColor(h.disk_usage, '#8b5cf6')" />
+            <el-progress :percentage="Math.min(100, h.disk_usage)" :show-text="false" :stroke-width="6" :color="barColor(h.disk_usage, '#8b5cf6', settingsForm.alert_disk_threshold)" />
             <span class="bar-val">{{ h.disk_usage }}%</span>
           </div>
         </div>
@@ -153,6 +153,7 @@ import * as echarts from 'echarts';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { apiRequest } from '@/utils/api';
 import { areaSeries, baseChartOption } from '@/utils/chart';
+import { formatLocalTime } from '@/utils/date';
 
 interface HostNode {
   id: number;
@@ -202,8 +203,8 @@ function formatUptime(sec: number) {
   return days > 0 ? `${days}天${hours}小时` : `${hours}小时`;
 }
 
-function barColor(v: number, base: string) {
-  if (v >= settingsForm.alert_cpu_threshold) return '#ef4444';
+function barColor(v: number, base: string, threshold: number) {
+  if (v >= threshold) return '#ef4444';
   if (v >= 70) return '#f59e0b';
   return base;
 }
@@ -215,54 +216,68 @@ async function selectHost(h: HostNode) {
 }
 
 async function renderCharts(hostId: number) {
-  const res = await apiRequest<{
-    metrics: Array<{
-      recorded_at: string;
-      cpu_usage: number;
-      mem_usage: number;
-      disk_usage: number;
-      net_rx_kbps: number;
-      net_tx_kbps: number;
-    }>;
-  }>(`/api/hosts/${hostId}/metrics`);
+  try {
+    const res = await apiRequest<{
+      metrics: Array<{
+        recorded_at: string;
+        cpu_usage: number;
+        mem_usage: number;
+        disk_usage: number;
+        net_rx_kbps: number;
+        net_tx_kbps: number;
+      }>;
+    }>(`/api/hosts/${hostId}/metrics`);
 
-  const times = res.metrics.map((m) => m.recorded_at.slice(11, 19));
-  if (usageChartEl.value) {
-    if (!usageChart) usageChart = echarts.init(usageChartEl.value);
-    usageChart.setOption({
-      ...baseChartOption(times, ['CPU %', '内存 %', '磁盘 %'], '{value}%'),
-      series: [
-        areaSeries('CPU %', '#6366f1', res.metrics.map((m) => m.cpu_usage)),
-        areaSeries('内存 %', '#06b6d4', res.metrics.map((m) => m.mem_usage)),
-        areaSeries('磁盘 %', '#8b5cf6', res.metrics.map((m) => m.disk_usage))
-      ]
-    });
-  }
-  if (netChartEl.value) {
-    if (!netChart) netChart = echarts.init(netChartEl.value);
-    netChart.setOption({
-      ...baseChartOption(times, ['入站 KB/s', '出站 KB/s']),
-      series: [
-        areaSeries('入站 KB/s', '#10b981', res.metrics.map((m) => m.net_rx_kbps)),
-        areaSeries('出站 KB/s', '#f59e0b', res.metrics.map((m) => m.net_tx_kbps))
-      ]
-    });
+    const times = res.metrics.map((m) => formatLocalTime(m.recorded_at));
+    if (usageChartEl.value) {
+      if (!usageChart) usageChart = echarts.init(usageChartEl.value);
+      const base = baseChartOption(times, ['CPU %', '内存 %', '磁盘 %'], '{value}%');
+      usageChart.setOption({
+        ...base,
+        yAxis: { ...base.yAxis, max: 100 },
+        series: [
+          areaSeries('CPU %', '#6366f1', res.metrics.map((m) => m.cpu_usage)),
+          areaSeries('内存 %', '#06b6d4', res.metrics.map((m) => m.mem_usage)),
+          areaSeries('磁盘 %', '#8b5cf6', res.metrics.map((m) => m.disk_usage))
+        ]
+      });
+    }
+    if (netChartEl.value) {
+      if (!netChart) netChart = echarts.init(netChartEl.value);
+      netChart.setOption({
+        ...baseChartOption(times, ['入站 KB/s', '出站 KB/s']),
+        series: [
+          areaSeries('入站 KB/s', '#10b981', res.metrics.map((m) => m.net_rx_kbps)),
+          areaSeries('出站 KB/s', '#f59e0b', res.metrics.map((m) => m.net_tx_kbps))
+        ]
+      });
+    }
+  } catch (err) {
+    ElMessage.error((err as Error).message);
   }
 }
 
 async function loadSettings() {
-  const s = await apiRequest<typeof settingsForm>('/api/settings/monitor');
-  Object.assign(settingsForm, s);
+  try {
+    const s = await apiRequest<typeof settingsForm>('/api/settings/monitor');
+    Object.assign(settingsForm, s);
+  } catch (err) {
+    ElMessage.error((err as Error).message);
+  }
 }
 
 async function loadAll() {
-  const res = await apiRequest<{ hosts: HostNode[] }>('/api/hosts');
-  hosts.value = res.hosts;
-  if (!selectedHost.value && res.hosts.length > 0) {
-    await selectHost(res.hosts[0]);
-  } else if (selectedHost.value) {
-    const found = res.hosts.find((x) => x.id === selectedHost.value?.id);
-    if (found) await selectHost(found);
+  try {
+    const res = await apiRequest<{ hosts: HostNode[] }>('/api/hosts');
+    hosts.value = res.hosts;
+    if (!selectedHost.value && res.hosts.length > 0) {
+      await selectHost(res.hosts[0]);
+    } else if (selectedHost.value) {
+      const found = res.hosts.find((x) => x.id === selectedHost.value?.id);
+      if (found) await selectHost(found);
+    }
+  } catch (err) {
+    ElMessage.error((err as Error).message);
   }
 }
 
@@ -310,8 +325,10 @@ async function deleteHost(h: HostNode) {
     ElMessage.success('节点已移除');
     if (selectedHost.value?.id === h.id) selectedHost.value = null;
     await loadAll();
-  } catch {
-    // cancelled
+  } catch (err) {
+    if (err !== 'cancel' && err !== 'close') {
+      ElMessage.error((err as Error).message);
+    }
   }
 }
 
@@ -403,9 +420,12 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 .host-name-text {
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  line-height: 1.35;
   min-width: 0;
 }
 .host-name .el-tag {
@@ -505,8 +525,13 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   font-size: 12px;
   color: var(--ops-muted);
+}
+.host-foot :deep(.el-button) {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .charts-row {
