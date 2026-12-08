@@ -5,18 +5,16 @@
         <h2 class="ops-page-title">应急预案与故障排查 SOP 知识库</h2>
         <p class="ops-page-subtitle">沉淀勒索病毒应急、办公断网定位、机房 UPS 断电及常见外设排错规范</p>
       </div>
-      <el-button type="primary" @click="openCreate">
-        <el-icon style="margin-right: 4px"><Plus /></el-icon>新增 SOP 文档
-      </el-button>
+      <el-button type="primary" icon="Plus" @click="openCreate">新增 SOP 文档</el-button>
     </div>
 
     <div class="ops-card" style="margin-bottom: 16px">
-      <div style="display: flex; gap: 10px; flex-wrap: wrap">
+      <div class="kb-filter">
         <el-input
           v-model="q"
           placeholder="搜索关键词（如：勒索病毒、ipconfig、UPS、投影）"
           clearable
-          style="width: 300px"
+          class="kb-search"
           @keyup.enter="loadArticles"
           @clear="loadArticles"
         />
@@ -27,11 +25,13 @@
       </div>
     </div>
 
-    <div class="kb-grid">
+    <el-empty v-if="articles.length === 0" class="ops-card" description="未找到匹配的应急排查 SOP 文档" :image-size="72" />
+    <div v-else class="kb-grid">
       <div v-for="a in articles" :key="a.id" class="ops-card kb-card">
         <div class="kb-head">
-          <el-tag size="small" effect="plain">{{ a.category }}</el-tag>
+          <el-tag size="small" type="primary">{{ a.category }}</el-tag>
           <div>
+            <el-button link type="info" size="small" icon="CopyDocument" @click="copyArticle(a)">复制</el-button>
             <el-button link type="primary" size="small" @click="openEdit(a)">编辑</el-button>
             <el-button link type="danger" size="small" @click="deleteArticle(a)">删除</el-button>
           </div>
@@ -40,8 +40,10 @@
         <p class="kb-summary">{{ a.summary }}</p>
         <pre class="kb-content">{{ a.content }}</pre>
         <div class="kb-foot">
-          <span v-if="a.tags">标签：{{ a.tags }}</span>
-          <span>更新：{{ a.updated_at.slice(0, 10) }}</span>
+          <div class="kb-tags">
+            <span v-for="t in splitTags(a.tags)" :key="t" class="tag-chip"># {{ t }}</span>
+          </div>
+          <span class="kb-date">更新：{{ a.updated_at.slice(0, 10) }}</span>
         </div>
       </div>
     </div>
@@ -135,6 +137,10 @@ function openEdit(a: Article) {
 }
 
 async function saveArticle() {
+  if (!form.title.trim() || !form.content.trim()) {
+    ElMessage.warning('请填写文档标题和操作步骤');
+    return;
+  }
   try {
     if (editingId.value) {
       await apiRequest(`/api/knowledge/${editingId.value}`, {
@@ -168,10 +174,38 @@ async function deleteArticle(a: Article) {
   }
 }
 
+function splitTags(raw: string): string[] {
+  return String(raw || '')
+    .split(/[,，]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+async function copyArticle(a: Article) {
+  try {
+    await navigator.clipboard.writeText(`${a.title}\n\n${a.content}`);
+    ElMessage.success('SOP 步骤已复制到剪贴板');
+  } catch {
+    ElMessage.warning('当前浏览器不支持自动复制，请手动复制正文');
+  }
+}
+
 onMounted(loadArticles);
 </script>
 
 <style scoped>
+.kb-filter {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.kb-search {
+  flex: 1 1 240px;
+  min-width: 240px;
+  max-width: 380px;
+}
+
 .kb-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -179,7 +213,19 @@ onMounted(loadArticles);
 }
 
 @media (max-width: 960px) {
-  .kb-grid {
+  .kb-filter {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.kb-search {
+  flex: 1 1 240px;
+  min-width: 240px;
+  max-width: 380px;
+}
+
+.kb-grid {
     grid-template-columns: 1fr;
   }
 }
@@ -232,7 +278,26 @@ onMounted(loadArticles);
   margin-top: 12px;
   display: flex;
   justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   font-size: 12px;
   color: var(--ops-muted);
+}
+.kb-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag-chip {
+  font-size: 11.5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ops-primary-50);
+  color: var(--ops-primary);
+  font-weight: 500;
+}
+.kb-date {
+  white-space: nowrap;
 }
 </style>

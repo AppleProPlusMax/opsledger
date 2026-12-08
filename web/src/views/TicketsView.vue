@@ -5,14 +5,60 @@
         <h2 class="ops-page-title">IT 支持与故障工单</h2>
         <p class="ops-page-subtitle">汇聚扫码报修与内部业务支持请求，按业务连续性与会议保障优先级分级响应</p>
       </div>
-      <el-button type="primary" @click="createVisible = true">
-        <el-icon style="margin-right: 4px"><Plus /></el-icon>登记报修工单
-      </el-button>
+      <el-button type="primary" icon="Plus" @click="createVisible = true">登记报修工单</el-button>
+    </div>
+
+    <div class="ticket-kpi-grid">
+      <div
+        class="kpi-card is-clickable"
+        :class="{ 'is-active': statusFilter === '' }"
+        @click="filterByStatus('')"
+      >
+        <div class="kpi-top">
+          <span class="kpi-icon" style="--c: #4f46e5; --bg: #eef2ff"><el-icon><Tickets /></el-icon></span>
+          <el-tag v-if="summary.urgent > 0" size="small" type="danger">{{ summary.urgent }} 项高优</el-tag>
+        </div>
+        <div class="kpi-label">全部工单</div>
+        <div class="kpi-value">{{ summary.total }}</div>
+      </div>
+      <div
+        class="kpi-card is-clickable"
+        :class="{ 'is-active': statusFilter === 'open' }"
+        @click="filterByStatus('open')"
+      >
+        <div class="kpi-top">
+          <span class="kpi-icon" style="--c: #ef4444; --bg: #fef2f2"><el-icon><Bell /></el-icon></span>
+        </div>
+        <div class="kpi-label">待接单</div>
+        <div class="kpi-value" style="color: #dc2626">{{ summary.open }}</div>
+      </div>
+      <div
+        class="kpi-card is-clickable"
+        :class="{ 'is-active': statusFilter === 'in_progress' }"
+        @click="filterByStatus('in_progress')"
+      >
+        <div class="kpi-top">
+          <span class="kpi-icon" style="--c: #f59e0b; --bg: #fffbeb"><el-icon><Loading /></el-icon></span>
+        </div>
+        <div class="kpi-label">处理中</div>
+        <div class="kpi-value" style="color: #d97706">{{ summary.inProgress }}</div>
+      </div>
+      <div
+        class="kpi-card is-clickable"
+        :class="{ 'is-active': statusFilter === 'resolved' || statusFilter === 'closed' }"
+        @click="filterByStatus('resolved')"
+      >
+        <div class="kpi-top">
+          <span class="kpi-icon" style="--c: #10b981; --bg: #ecfdf5"><el-icon><CircleCheck /></el-icon></span>
+        </div>
+        <div class="kpi-label">已解决 / 归档</div>
+        <div class="kpi-value" style="color: #059669">{{ summary.resolved + summary.closed }}</div>
+      </div>
     </div>
 
     <div class="ops-card">
       <div class="filter-bar">
-        <el-radio-group v-model="statusFilter" size="small" @change="loadTickets">
+        <el-radio-group v-model="statusFilter" @change="loadTickets">
           <el-radio-button value="">全部</el-radio-button>
           <el-radio-button value="open">待接单</el-radio-button>
           <el-radio-button value="in_progress">处理中</el-radio-button>
@@ -22,10 +68,9 @@
 
         <el-input
           v-model="keyword"
-          placeholder="搜索工单号 / 资产编号 / 故障描述 / 报修人"
+          placeholder="搜索工单号 / 资产 / 故障 / 报修人"
           clearable
-          size="small"
-          style="width: 260px"
+          style="width: 280px"
           @keyup.enter="loadTickets"
           @clear="loadTickets"
         />
@@ -42,15 +87,15 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="工单 / 分类" width="165">
+        <el-table-column label="工单 / 分类" width="175">
           <template #default="{ row }">
-            <div class="cell-top">
-              <span class="mono" style="font-weight: 600">{{ row.ticket_no }}</span>
+            <div class="mono ticket-no">{{ row.ticket_no }}</div>
+            <div class="cell-cat">
               <el-tag size="small" :type="priorityTag(row.priority).type">
                 {{ priorityTag(row.priority).label }}
               </el-tag>
+              <span class="cell-sub cell-ellipsis">{{ row.category }}</span>
             </div>
-            <div class="cell-sub">{{ row.category }}</div>
           </template>
         </el-table-column>
         <el-table-column label="故障摘要" min-width="175">
@@ -62,7 +107,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="报修人 / 部门" width="110">
+        <el-table-column label="报修人 / 部门" width="108">
           <template #default="{ row }">
             <div>{{ row.reporter }}</div>
             <div class="cell-sub">{{ row.department || '-' }}</div>
@@ -109,6 +154,9 @@
             </div>
           </template>
         </el-table-column>
+        <template #empty>
+          <el-empty description="暂无符合条件的工单记录" :image-size="68" />
+        </template>
       </el-table>
     </div>
 
@@ -203,6 +251,14 @@ const loading = ref(false);
 const tickets = ref<TicketRow[]>([]);
 const statusFilter = ref('');
 const keyword = ref('');
+const summary = ref({
+  total: 0,
+  open: 0,
+  inProgress: 0,
+  resolved: 0,
+  closed: 0,
+  urgent: 0
+});
 
 function priorityTag(p: string) {
   const m: Record<string, { label: string; type: 'danger' | 'warning' | 'info' | 'primary' }> = {
@@ -230,13 +286,21 @@ async function loadTickets() {
     const params = new URLSearchParams();
     if (statusFilter.value) params.set('status', statusFilter.value);
     if (keyword.value) params.set('q', keyword.value);
-    const res = await apiRequest<{ tickets: TicketRow[] }>(`/api/tickets?${params.toString()}`);
+    const res = await apiRequest<{ tickets: TicketRow[]; summary?: typeof summary.value }>(
+      `/api/tickets?${params.toString()}`
+    );
     tickets.value = res.tickets;
+    if (res.summary) summary.value = res.summary;
   } catch (err) {
     ElMessage.error((err as Error).message);
   } finally {
     loading.value = false;
   }
+}
+
+function filterByStatus(status: string) {
+  statusFilter.value = status;
+  loadTickets();
 }
 
 const createVisible = ref(false);
@@ -334,12 +398,45 @@ onMounted(loadTickets);
 </script>
 
 <style scoped>
+.ticket-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+@media (max-width: 960px) {
+  .ticket-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 480px) {
+  .ticket-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .filter-bar {
   display: flex;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
+}
+
+.ticket-no {
+  font-weight: 600;
+  color: var(--ops-primary);
+  white-space: nowrap;
+}
+.cell-cat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  min-width: 0;
+}
+.cell-cat :deep(.el-tag) {
+  flex-shrink: 0;
 }
 
 .expand-detail {

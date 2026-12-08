@@ -6,13 +6,16 @@
         <p class="ops-page-subtitle">落实最小权限策略、主机安全基线加固、机房温湿度/UPS 巡检记录与合规审计留存</p>
       </div>
       <div class="score-pill">
-        <span>基线合规率：</span>
+        <span class="score-label">基线合规率</span>
         <strong :style="{ color: score >= 80 ? '#10b981' : '#f59e0b' }">{{ score }}%</strong>
+        <el-tag size="small" :type="score >= 80 ? 'success' : 'warning'">
+          {{ passCount }}/{{ baselines.length }} 达标
+        </el-tag>
       </div>
     </div>
 
     <div class="ops-card">
-      <el-tabs v-model="activeTab">
+      <el-tabs v-model="activeTab" @tab-change="onTabChange">
         <el-tab-pane label="安全基线核查" name="baselines">
           <el-progress
             :percentage="score"
@@ -28,27 +31,36 @@
                 <div class="cell-sub">{{ row.category }}</div>
               </template>
             </el-table-column>
-            <el-table-column label="核查项目与加固命令" min-width="250">
+            <el-table-column label="核查项目与加固命令" min-width="245">
               <template #default="{ row }">
                 <div style="font-weight: 600; color: var(--ops-text)">{{ row.title }}</div>
                 <div style="font-size: 12px; color: #64748b; margin-top: 2px">{{ row.description }}</div>
                 <code v-if="row.command_hint" class="cmd-hint">{{ row.command_hint }}</code>
               </template>
             </el-table-column>
-            <el-table-column label="合规状态" width="105">
+            <el-table-column label="合规状态" width="115">
               <template #default="{ row }">
                 <el-select
                   v-model="row.status"
                   size="small"
                   @change="updateBaseline(row)"
                 >
-                  <el-option label="已达标" value="pass" />
-                  <el-option label="待改进" value="warn" />
-                  <el-option label="未通过" value="fail" />
+                  <template #prefix>
+                    <span class="status-dot" :class="row.status"></span>
+                  </template>
+                  <el-option label="已达标" value="pass">
+                    <span class="opt-dot"><i class="status-dot pass"></i>已达标</span>
+                  </el-option>
+                  <el-option label="待改进" value="warn">
+                    <span class="opt-dot"><i class="status-dot warn"></i>待改进</span>
+                  </el-option>
+                  <el-option label="未通过" value="fail">
+                    <span class="opt-dot"><i class="status-dot fail"></i>未通过</span>
+                  </el-option>
                 </el-select>
               </template>
             </el-table-column>
-            <el-table-column label="核查说明" min-width="175">
+            <el-table-column label="核查说明" min-width="170">
               <template #default="{ row }">
                 <el-input
                   v-model="row.note"
@@ -63,9 +75,7 @@
 
         <el-tab-pane label="机房日常巡检" name="inspections">
           <div style="display: flex; justify-content: flex-end; margin-bottom: 12px">
-            <el-button type="primary" size="small" @click="inspVisible = true">
-              <el-icon style="margin-right: 4px"><Plus /></el-icon>新增今日巡检记录
-            </el-button>
+            <el-button type="primary" size="small" icon="Plus" @click="openInspDialog">新增今日巡检记录</el-button>
           </div>
 
           <el-table :data="inspections" size="small" stripe>
@@ -107,16 +117,20 @@
 
         <el-tab-pane label="操作审计日志" name="audit">
           <el-table :data="auditLogs" size="small" stripe>
-            <el-table-column label="操作时间" width="148">
+            <el-table-column label="操作时间" width="162">
               <template #default="{ row }">
-                <span class="mono">{{ formatLocalDateTime(row.created_at) }}</span>
+                <span class="mono time-nowrap">{{ formatLocalDateTime(row.created_at) }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="actor" label="操作主体" width="84" />
-            <el-table-column prop="action" label="动作类型" width="102" />
+            <el-table-column prop="actor" label="操作主体" width="82" />
+            <el-table-column prop="action" label="动作类型" width="100" />
             <el-table-column prop="target" label="操作对象" width="105" show-overflow-tooltip />
-            <el-table-column prop="ip" label="来源 IP" width="112" show-overflow-tooltip />
-            <el-table-column prop="detail" label="变更详情" min-width="120" show-overflow-tooltip />
+            <el-table-column label="来源 IP" width="102" show-overflow-tooltip>
+              <template #default="{ row }">
+                <span class="mono">{{ cleanIp(row.ip) }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="detail" label="变更详情" min-width="135" show-overflow-tooltip />
           </el-table>
         </el-tab-pane>
       </el-tabs>
@@ -182,6 +196,15 @@
             </el-form-item>
           </el-col>
           <el-col :span="12">
+            <el-form-item label="门禁安全">
+              <el-select v-model="inspForm.security_status" style="width: 100%">
+                <el-option label="正常" value="正常" />
+                <el-option label="关注" value="关注" />
+                <el-option label="异常" value="异常" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
             <el-form-item label="综合结论">
               <el-select v-model="inspForm.result" style="width: 100%">
                 <el-option label="正常" value="正常" />
@@ -206,7 +229,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { apiRequest, getSavedUser } from '@/utils/api';
 import { formatLocalDate, formatLocalDateTime } from '@/utils/date';
@@ -244,6 +267,23 @@ const baselines = ref<BaselineRow[]>([]);
 const inspections = ref<InspectionRow[]>([]);
 const auditLogs = ref<Array<Record<string, string>>>([]);
 const savedMap = new Map<number, { status: string; note: string }>();
+
+const passCount = computed(() => baselines.value.filter((b) => b.status === 'pass').length);
+
+function cleanIp(ip?: string) {
+  return String(ip || '').replace(/^::ffff:/, '') || '-';
+}
+
+async function onTabChange(tab: string | number) {
+  if (tab === 'audit') {
+    try {
+      const aRes = await apiRequest<{ logs: Array<Record<string, string>> }>('/api/security/audit-logs');
+      auditLogs.value = aRes.logs;
+    } catch (err) {
+      ElMessage.error((err as Error).message);
+    }
+  }
+}
 
 function inspTagType(val: string): 'success' | 'warning' | 'danger' {
   if (val === '正常') return 'success';
@@ -311,6 +351,11 @@ const inspForm = reactive({
   remark: ''
 });
 
+function openInspDialog() {
+  inspForm.inspect_date = formatLocalDate();
+  inspVisible.value = true;
+}
+
 async function submitInspection() {
   try {
     await apiRequest('/api/security/inspections', {
@@ -348,16 +393,47 @@ onMounted(loadAll);
 
 <style scoped>
 .score-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   background: #fff;
   border: 1px solid var(--ops-border);
   border-radius: 999px;
-  padding: 8px 18px;
-  font-size: 14px;
+  padding: 7px 14px 7px 16px;
+  font-size: 13.5px;
   box-shadow: var(--ops-shadow-xs);
+}
+.score-label {
+  color: var(--ops-muted);
 }
 .score-pill strong {
   font-size: 18px;
-  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.status-dot.pass {
+  background: #10b981;
+}
+.status-dot.warn {
+  background: #f59e0b;
+}
+.status-dot.fail {
+  background: #ef4444;
+}
+.opt-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.time-nowrap {
+  white-space: nowrap;
 }
 
 .cmd-hint {

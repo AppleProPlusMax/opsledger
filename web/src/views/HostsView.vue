@@ -93,13 +93,11 @@
         style="margin-bottom: 14px"
         title="仅采集主机 CPU / 内存 / 磁盘 / 负载 / 网卡吞吐等只读指标，不包含任何远程命令通道，符合最小权限安全要求。"
       />
-      <p style="font-size: 13px; margin: 0 0 8px">在目标 Linux 服务器（如腾讯云主机）上执行仓库中的采集脚本：</p>
-      <pre class="code-block">export OPSLEDGER_URL="{{ currentOrigin }}"
-export AGENT_TOKEN="{{ settingsForm.agent_token }}"
-export HOST_KEY="tencent-shanghai-01"
-export HOST_NAME="腾讯云上海主控"
-chmod +x agent/opsledger-agent.sh
-nohup ./agent/opsledger-agent.sh &gt; /var/log/opsledger-agent.log 2&gt;&amp;1 &amp;</pre>
+      <div class="code-head">
+        <span style="font-size: 13px; color: var(--ops-text-2)">在目标 Linux 服务器（如腾讯云主机）上执行仓库中的采集脚本：</span>
+        <el-button size="small" plain icon="CopyDocument" @click="copyAgentCommand">复制部署命令</el-button>
+      </div>
+      <pre class="code-block">{{ agentCommand }}</pre>
       <p style="font-size: 12.5px; color: #64748b; margin: 8px 0 0">
         也可以单次运行验证上报效果：<code>./agent/opsledger-agent.sh --once</code>
       </p>
@@ -148,7 +146,7 @@ nohup ./agent/opsledger-agent.sh &gt; /var/log/opsledger-agent.log 2&gt;&amp;1 &
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import * as echarts from 'echarts';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { apiRequest } from '@/utils/api';
@@ -197,6 +195,24 @@ let usageChart: echarts.ECharts | null = null;
 let netChart: echarts.ECharts | null = null;
 let timer: number | null = null;
 
+const agentCommand = computed(
+  () => `export OPSLEDGER_URL="${currentOrigin}"
+export AGENT_TOKEN="${settingsForm.agent_token}"
+export HOST_KEY="tencent-shanghai-01"
+export HOST_NAME="腾讯云上海主控"
+chmod +x agent/opsledger-agent.sh
+nohup ./agent/opsledger-agent.sh > /var/log/opsledger-agent.log 2>&1 &`
+);
+
+async function copyAgentCommand() {
+  try {
+    await navigator.clipboard.writeText(agentCommand.value);
+    ElMessage.success('部署命令已复制到剪贴板');
+  } catch {
+    ElMessage.warning('当前浏览器不支持自动复制，请手动复制上方命令');
+  }
+}
+
 function formatUptime(sec: number) {
   const days = Math.floor(sec / 86400);
   const hours = Math.floor((sec % 86400) / 3600);
@@ -244,11 +260,21 @@ async function renderCharts(hostId: number) {
     }
     if (netChartEl.value) {
       if (!netChart) netChart = echarts.init(netChartEl.value);
+      const rx = res.metrics.map((m) => m.net_rx_kbps);
+      const tx = res.metrics.map((m) => m.net_tx_kbps);
+      const maxNet = Math.max(0, ...rx, ...tx);
+      const netBase = baseChartOption(times, ['入站 KB/s', '出站 KB/s']);
       netChart.setOption({
-        ...baseChartOption(times, ['入站 KB/s', '出站 KB/s']),
+        ...netBase,
+        yAxis: {
+          ...netBase.yAxis,
+          min: 0,
+          minInterval: 1,
+          ...(maxNet === 0 ? { max: 10 } : {})
+        },
         series: [
-          areaSeries('入站 KB/s', '#10b981', res.metrics.map((m) => m.net_rx_kbps)),
-          areaSeries('出站 KB/s', '#f59e0b', res.metrics.map((m) => m.net_tx_kbps))
+          areaSeries('入站 KB/s', '#10b981', rx),
+          areaSeries('出站 KB/s', '#f59e0b', tx)
         ]
       });
     }
@@ -367,6 +393,7 @@ onBeforeUnmount(() => {
 
 .host-card {
   position: relative;
+  overflow: hidden;
   background: #fff;
   border: 1px solid var(--ops-border);
   border-radius: var(--ops-radius-lg);
@@ -383,6 +410,21 @@ onBeforeUnmount(() => {
 .host-card.is-selected {
   border-color: #c7d2fe;
   box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.1), var(--ops-shadow-md);
+}
+.host-card.is-selected::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: var(--ops-gradient);
+}
+
+.code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
 }
 
 .host-top {

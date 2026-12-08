@@ -389,6 +389,7 @@ async function submitPassword() {
   background: var(--ops-primary-50);
   color: var(--ops-primary);
   font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgba(79, 70, 229, 0.14);
 }
 .nav-item.is-active .nav-icon {
   background: var(--ops-gradient);
@@ -398,12 +399,15 @@ async function submitPassword() {
 .nav-item.is-active::before {
   content: '';
   position: absolute;
-  left: -12px;
+  left: 0;
   top: 10px;
   bottom: 10px;
   width: 3px;
   border-radius: 0 3px 3px 0;
   background: var(--ops-primary);
+}
+.is-collapsed .nav-item.is-active::before {
+  display: none;
 }
 
 .sidebar-foot {

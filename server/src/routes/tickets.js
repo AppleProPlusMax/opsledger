@@ -31,7 +31,7 @@ router.get('/api/tickets', requireAuth, (req, res) => {
   const category = String(req.query.category || '').trim();
   const q = String(req.query.q || '').trim().toLowerCase();
 
-  let rows = db
+  const allRows = db
     .prepare(
       `SELECT * FROM tickets ORDER BY
         CASE status WHEN 'open' THEN 0 WHEN 'in_progress' THEN 1 WHEN 'resolved' THEN 2 ELSE 3 END,
@@ -40,6 +40,30 @@ router.get('/api/tickets', requireAuth, (req, res) => {
     )
     .all();
 
+  let open = 0;
+  let inProgress = 0;
+  let resolved = 0;
+  let closed = 0;
+  let urgent = 0;
+  for (const t of allRows) {
+    if (t.status === 'open') open++;
+    else if (t.status === 'in_progress') inProgress++;
+    else if (t.status === 'resolved') resolved++;
+    else if (t.status === 'closed') closed++;
+    if ((t.status === 'open' || t.status === 'in_progress') && (t.priority === 'urgent' || t.priority === 'high')) {
+      urgent++;
+    }
+  }
+  const summary = {
+    total: allRows.length,
+    open,
+    inProgress,
+    resolved,
+    closed,
+    urgent
+  };
+
+  let rows = allRows;
   if (status) rows = rows.filter((t) => t.status === status);
   if (priority) rows = rows.filter((t) => t.priority === priority);
   if (category) rows = rows.filter((t) => t.category === category);
@@ -51,7 +75,7 @@ router.get('/api/tickets', requireAuth, (req, res) => {
         .includes(q)
     );
   }
-  res.json({ tickets: rows });
+  res.json({ tickets: rows, summary });
 });
 
 router.post('/api/tickets', requireAuth, (req, res) => {

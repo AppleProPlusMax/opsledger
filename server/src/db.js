@@ -200,9 +200,10 @@ export function setSetting(key, value) {
 
 export function logAudit(actor, action, target = '', ip = '', detail = '') {
   const now = new Date().toISOString();
+  const cleanIp = String(ip || '').replace(/^::ffff:/, '');
   db.prepare(
     'INSERT INTO audit_logs (actor, action, target, ip, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)'
-  ).run(actor || 'system', action, target, ip, detail, now);
+  ).run(actor || 'system', action, target, cleanIp, detail, now);
 }
 
 function daysFromToday(offsetDays) {

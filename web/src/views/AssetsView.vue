@@ -6,36 +6,65 @@
         <p class="ops-page-subtitle">一物一码全生命周期管理，支持过保预警、部门领用调拨、CSV 盘点导入导出与扫码报修标签</p>
       </div>
       <div style="display: flex; gap: 8px; flex-wrap: wrap">
-        <el-button @click="exportCsv">
-          <el-icon style="margin-right: 4px"><Download /></el-icon>导出盘点 CSV
-        </el-button>
-        <el-button @click="importDialogVisible = true">
-          <el-icon style="margin-right: 4px"><Upload /></el-icon>批量导入 CSV
-        </el-button>
-        <el-button type="primary" @click="openCreateDialog">
-          <el-icon style="margin-right: 4px"><Plus /></el-icon>新增资产
-        </el-button>
+        <el-button icon="Download" @click="exportCsv">导出盘点 CSV</el-button>
+        <el-button icon="Upload" @click="importDialogVisible = true">批量导入 CSV</el-button>
+        <el-button type="primary" icon="Plus" @click="openCreateDialog">新增资产</el-button>
       </div>
     </div>
 
-    <div class="kpi-grid" style="margin-bottom: 14px">
-      <div class="kpi-card">
+    <div class="kpi-grid" style="margin-bottom: 16px">
+      <div
+        class="kpi-card is-clickable"
+        :class="{ 'is-active': !filters.status && !filters.warranty }"
+        @click="quickFilter('', '')"
+      >
+        <div class="kpi-top">
+          <span class="kpi-icon" style="--c: #4f46e5; --bg: #eef2ff"><el-icon><Box /></el-icon></span>
+        </div>
         <div class="kpi-label">资产总数</div>
         <div class="kpi-value">{{ summary.total }}</div>
       </div>
-      <div class="kpi-card">
+      <div
+        class="kpi-card is-clickable"
+        :class="{ 'is-active': filters.status === 'in_use' && !filters.warranty }"
+        @click="quickFilter('in_use', '')"
+      >
+        <div class="kpi-top">
+          <span class="kpi-icon" style="--c: #10b981; --bg: #ecfdf5"><el-icon><CircleCheck /></el-icon></span>
+        </div>
         <div class="kpi-label">正常在用</div>
         <div class="kpi-value" style="color: #059669">{{ summary.inUse }}</div>
       </div>
-      <div class="kpi-card">
+      <div
+        class="kpi-card is-clickable"
+        :class="{ 'is-active': filters.status === 'repairing' && !filters.warranty }"
+        @click="quickFilter('repairing', '')"
+      >
+        <div class="kpi-top">
+          <span class="kpi-icon" style="--c: #f59e0b; --bg: #fffbeb"><el-icon><Tools /></el-icon></span>
+        </div>
         <div class="kpi-label">维修中</div>
         <div class="kpi-value" style="color: #d97706">{{ summary.repairing }}</div>
       </div>
-      <div class="kpi-card">
+      <div
+        class="kpi-card is-clickable"
+        :class="{ 'is-active': filters.warranty === 'expiring' }"
+        @click="quickFilter('', 'expiring')"
+      >
+        <div class="kpi-top">
+          <span class="kpi-icon" style="--c: #f59e0b; --bg: #fffbeb"><el-icon><Clock /></el-icon></span>
+        </div>
         <div class="kpi-label">90天内将过保</div>
         <div class="kpi-value" style="color: #d97706">{{ summary.expiring }}</div>
       </div>
-      <div class="kpi-card">
+      <div
+        class="kpi-card is-clickable"
+        :class="{ 'is-active': filters.warranty === 'expired' }"
+        @click="quickFilter('', 'expired')"
+      >
+        <div class="kpi-top">
+          <span class="kpi-icon" style="--c: #ef4444; --bg: #fef2f2"><el-icon><Warning /></el-icon></span>
+        </div>
         <div class="kpi-label">已过保</div>
         <div class="kpi-value" style="color: #dc2626">{{ summary.expired }}</div>
       </div>
@@ -370,6 +399,12 @@ async function loadAssets() {
   }
 }
 
+function quickFilter(status: string, warranty: string) {
+  filters.status = status;
+  filters.warranty = warranty;
+  loadAssets();
+}
+
 const formVisible = ref(false);
 const editingId = ref<number | null>(null);
 const assetForm = reactive({
@@ -426,6 +461,10 @@ function openEditDialog(row: AssetRow) {
 }
 
 async function saveAsset() {
+  if (!assetForm.asset_code.trim() || !assetForm.name.trim() || !assetForm.model.trim()) {
+    ElMessage.warning('请填写资产编号、设备名称和品牌型号');
+    return;
+  }
   try {
     if (editingId.value) {
       await apiRequest(`/api/assets/${editingId.value}`, {

@@ -12,7 +12,7 @@
     </div>
 
     <div class="kpi-grid">
-      <div class="kpi-card">
+      <div class="kpi-card is-clickable" @click="$router.push('/hosts')">
         <div class="kpi-top">
           <span class="kpi-icon" style="--c: #6366f1; --bg: #eef2ff"><el-icon><Monitor /></el-icon></span>
           <el-tag size="small" type="success">{{ kpis.onlineHosts }}/{{ kpis.totalHosts }} 在线</el-tag>
@@ -22,7 +22,7 @@
         <div class="kpi-foot">CPU {{ kpis.avgCpu }}% · 内存 {{ kpis.avgMem }}%</div>
       </div>
 
-      <div class="kpi-card">
+      <div class="kpi-card is-clickable" @click="$router.push('/security')">
         <div class="kpi-top">
           <span class="kpi-icon" style="--c: #10b981; --bg: #ecfdf5"><el-icon><Lock /></el-icon></span>
           <el-tag size="small" :type="kpis.complianceScore >= 80 ? 'success' : 'warning'">
@@ -43,7 +43,7 @@
         </div>
       </div>
 
-      <div class="kpi-card">
+      <div class="kpi-card is-clickable" @click="$router.push('/assets')">
         <div class="kpi-top">
           <span class="kpi-icon" style="--c: #0891b2; --bg: #ecfeff"><el-icon><Box /></el-icon></span>
           <el-tag v-if="kpis.warrantyExpiring + kpis.warrantyExpired > 0" size="small" type="warning">
@@ -57,7 +57,7 @@
         </div>
       </div>
 
-      <div class="kpi-card">
+      <div class="kpi-card is-clickable" @click="$router.push('/tickets')">
         <div class="kpi-top">
           <span class="kpi-icon" style="--c: #f43f5e; --bg: #fff1f2"><el-icon><Tickets /></el-icon></span>
           <el-tag v-if="kpis.urgentTickets > 0" size="small" type="danger">{{ kpis.urgentTickets }} 项高优</el-tag>
@@ -67,7 +67,7 @@
         <div class="kpi-foot">含扫码报修与内部业务支持</div>
       </div>
 
-      <div class="kpi-card">
+      <div class="kpi-card is-clickable" @click="$router.push('/security')">
         <div class="kpi-top">
           <span class="kpi-icon" style="--c: #f59e0b; --bg: #fffbeb"><el-icon><Odometer /></el-icon></span>
           <el-tag size="small" :type="latestInspection?.result === '正常' ? 'success' : 'warning'">
@@ -75,7 +75,7 @@
           </el-tag>
         </div>
         <div class="kpi-label">最近机房巡检</div>
-        <div class="kpi-value" style="font-size: 22px">
+        <div class="kpi-value insp-value">
           {{ latestInspection ? `${latestInspection.temperature}℃ / ${latestInspection.humidity}%` : '--' }}
         </div>
         <div class="kpi-foot">
@@ -138,28 +138,31 @@
       </div>
 
       <el-table :data="recentTickets">
-        <el-table-column label="工单编号" width="160">
+        <el-table-column label="工单编号" width="150">
           <template #default="{ row }">
             <span class="mono ticket-no">{{ row.ticket_no }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="优先级" width="95">
+        <el-table-column label="优先级" width="78">
           <template #default="{ row }">
             <el-tag size="small" :type="priorityType(row.priority)">
               {{ priorityLabel(row.priority) }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="title" label="故障描述" min-width="240" show-overflow-tooltip />
-        <el-table-column prop="department" label="报修部门" width="120" />
-        <el-table-column prop="reporter" label="报修人" width="90" />
-        <el-table-column label="状态" width="110">
+        <el-table-column prop="title" label="故障描述" min-width="180" show-overflow-tooltip />
+        <el-table-column prop="department" label="报修部门" width="110" />
+        <el-table-column prop="reporter" label="报修人" width="78" />
+        <el-table-column label="状态" width="95">
           <template #default="{ row }">
             <span class="status-chip" :class="row.status === 'in_progress' ? 'doing' : 'todo'">
               <i></i>{{ row.status === 'in_progress' ? '处理中' : '待接单' }}
             </span>
           </template>
         </el-table-column>
+        <template #empty>
+          <el-empty description="当前暂无待处理的高优工单" :image-size="64" />
+        </template>
       </el-table>
     </div>
   </div>
@@ -394,22 +397,11 @@ onBeforeUnmount(() => {
   gap: 18px;
 }
 
-.kpi-top {
+.insp-value {
+  font-size: 21px;
+  min-height: 32px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 6px;
-}
-.kpi-icon {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 18px;
-  color: var(--c);
-  background: var(--bg);
 }
 .unit {
   font-size: 14px;
