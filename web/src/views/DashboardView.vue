@@ -11,7 +11,7 @@
       </div>
     </div>
 
-    <div class="kpi-grid">
+    <div class="kpi-grid span-first">
       <div class="kpi-card is-clickable" @click="$router.push('/hosts')">
         <div class="kpi-top">
           <span class="kpi-icon" style="--c: #6366f1; --bg: #eef2ff"><el-icon><Monitor /></el-icon></span>
@@ -91,7 +91,7 @@
             <div class="card-title">主机 CPU / 内存实时趋势</div>
             <div class="card-desc">支持切换查看本机实时采样与各监控节点历史负载</div>
           </div>
-          <el-select v-model="selectedHostId" style="width: 280px" @change="loadHostChart">
+          <el-select v-model="selectedHostId" class="host-select" @change="loadHostChart">
             <el-option v-for="h in hosts" :key="h.id" :label="h.name" :value="h.id" />
           </el-select>
         </div>
@@ -137,7 +137,7 @@
         <el-button link type="primary" @click="$router.push('/tickets')">查看全部工单</el-button>
       </div>
 
-      <el-table :data="recentTickets">
+      <el-table :data="recentTickets" class="desktop-table">
         <el-table-column label="工单编号" width="150">
           <template #default="{ row }">
             <span class="mono ticket-no">{{ row.ticket_no }}</span>
@@ -164,16 +164,37 @@
           <el-empty description="当前暂无待处理的高优工单" :image-size="64" />
         </template>
       </el-table>
+
+      <div class="mobile-cards">
+        <el-empty v-if="recentTickets.length === 0" description="当前暂无待处理的高优工单" :image-size="64" />
+        <div v-for="row in recentTickets" :key="row.id" class="m-item-card">
+          <div class="m-item-head">
+            <span class="mono ticket-no">{{ row.ticket_no }}</span>
+            <div style="display: flex; align-items: center; gap: 6px">
+              <el-tag size="small" :type="priorityType(row.priority)">{{ priorityLabel(row.priority) }}</el-tag>
+              <span class="status-chip" :class="row.status === 'in_progress' ? 'doing' : 'todo'">
+                <i></i>{{ row.status === 'in_progress' ? '处理中' : '待接单' }}
+              </span>
+            </div>
+          </div>
+          <div class="m-item-title">{{ row.title }}</div>
+          <div class="m-item-meta">
+            <span>{{ row.department || '-' }}</span>
+            <span>报修人：{{ row.reporter }}</span>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import * as echarts from 'echarts';
 import { ElMessage } from 'element-plus';
 import { apiRequest, getSavedUser } from '@/utils/api';
+import { areaSeries, baseChartOption, bindChartResize, echarts, type ChartInstance } from '@/utils/chart';
 import { formatLocalTime } from '@/utils/date';
+import { usePolling } from '@/utils/usePolling';
 
 interface HostItem {
   id: number;
@@ -231,8 +252,8 @@ const recentTickets = ref<TicketItem[]>([]);
 const latestInspection = ref<InspectionItem | null>(null);
 
 const chartEl = ref<HTMLElement | null>(null);
-let chartInstance: echarts.ECharts | null = null;
-let refreshTimer: number | null = null;
+let chartInstance: ChartInstance | null = null;
+let stopResize: (() => void) | null = null;
 
 const displayName = computed(() => {
   const user = getSavedUser();
@@ -247,24 +268,6 @@ const greeting = computed(() => {
   if (h < 18) return '下午好';
   return '晚上好';
 });
-
-function areaSeries(name: string, color: string, data: number[]) {
-  return {
-    name,
-    type: 'line',
-    smooth: true,
-    showSymbol: false,
-    data,
-    lineStyle: { width: 2.5, color },
-    itemStyle: { color },
-    areaStyle: {
-      color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-        { offset: 0, color: color + '38' },
-        { offset: 1, color: color + '00' }
-      ])
-    }
-  };
-}
 
 function priorityLabel(p: string) {
   return ({ urgent: '紧急', high: '高优', normal: '常规', low: '低' } as Record<string, string>)[p] || p;
@@ -288,42 +291,13 @@ async function loadHostChart() {
     if (!chartEl.value) return;
     if (!chartInstance) {
       chartInstance = echarts.init(chartEl.value);
+      stopResize = bindChartResize(chartEl.value, () => chartInstance);
     }
     const labels = res.metrics.map((m) => formatLocalTime(m.recorded_at));
+    const base = baseChartOption(labels, ['CPU %', '内存 %', '磁盘 %'], '{value}%');
     chartInstance.setOption({
-      textStyle: { fontFamily: 'inherit' },
-      tooltip: {
-        trigger: 'axis',
-        backgroundColor: 'rgba(15,23,42,0.92)',
-        borderWidth: 0,
-        padding: [8, 12],
-        textStyle: { color: '#fff', fontSize: 12 },
-        axisPointer: { type: 'line', lineStyle: { color: '#c7d2fe' } }
-      },
-      legend: {
-        data: ['CPU %', '内存 %', '磁盘 %'],
-        top: 0,
-        right: 0,
-        icon: 'roundRect',
-        itemWidth: 10,
-        itemHeight: 10,
-        textStyle: { color: '#64748b' }
-      },
-      grid: { top: 36, left: 40, right: 12, bottom: 24 },
-      xAxis: {
-        type: 'category',
-        data: labels,
-        boundaryGap: false,
-        axisLine: { lineStyle: { color: '#e2e8f0' } },
-        axisTick: { show: false },
-        axisLabel: { color: '#94a3b8' }
-      },
-      yAxis: {
-        type: 'value',
-        max: 100,
-        axisLabel: { formatter: '{value}%', color: '#94a3b8' },
-        splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } }
-      },
+      ...base,
+      yAxis: { ...base.yAxis, max: 100 },
       series: [
         areaSeries('CPU %', '#6366f1', res.metrics.map((m) => m.cpu_usage)),
         areaSeries('内存 %', '#06b6d4', res.metrics.map((m) => m.mem_usage)),
@@ -373,19 +347,14 @@ async function resolveAlert(id: number) {
   }
 }
 
-function handleResize() {
-  chartInstance?.resize();
-}
-
 onMounted(() => {
   loadData();
-  window.addEventListener('resize', handleResize);
-  refreshTimer = window.setInterval(loadData, 15000);
 });
 
+usePolling(loadData, 15000);
+
 onBeforeUnmount(() => {
-  window.removeEventListener('resize', handleResize);
-  if (refreshTimer) window.clearInterval(refreshTimer);
+  stopResize?.();
   chartInstance?.dispose();
 });
 </script>
@@ -488,9 +457,22 @@ onBeforeUnmount(() => {
   }
 }
 
+.host-select {
+  width: 280px;
+}
+
 .chart-box {
   height: 300px;
   width: 100%;
+}
+
+@media (max-width: 640px) {
+  .host-select {
+    width: 100%;
+  }
+  .chart-box {
+    height: 230px;
+  }
 }
 
 .alert-list {
@@ -555,8 +537,10 @@ onBeforeUnmount(() => {
   font-size: 12.5px;
   color: var(--ops-muted);
   margin-top: 3px;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.45;
 }
 </style>

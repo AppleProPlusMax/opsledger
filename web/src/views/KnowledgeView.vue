@@ -13,12 +13,13 @@
         <el-input
           v-model="q"
           placeholder="搜索关键词（如：勒索病毒、ipconfig、UPS、投影）"
+          prefix-icon="Search"
           clearable
           class="kb-search"
           @keyup.enter="loadArticles"
           @clear="loadArticles"
         />
-        <el-select v-model="category" placeholder="全部分类" clearable style="width: 170px" @change="loadArticles">
+        <el-select v-model="category" placeholder="全部分类" clearable class="kb-cat" @change="loadArticles">
           <el-option v-for="c in categories" :key="c" :label="c" :value="c" />
         </el-select>
         <el-button type="primary" plain @click="loadArticles">检索</el-button>
@@ -205,6 +206,9 @@ onMounted(loadArticles);
   min-width: 240px;
   max-width: 380px;
 }
+.kb-cat {
+  width: 170px;
+}
 
 .kb-grid {
   display: grid;
@@ -213,20 +217,20 @@ onMounted(loadArticles);
 }
 
 @media (max-width: 960px) {
-  .kb-filter {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  align-items: center;
-}
-.kb-search {
-  flex: 1 1 240px;
-  min-width: 240px;
-  max-width: 380px;
+  .kb-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
-.kb-grid {
-    grid-template-columns: 1fr;
+@media (max-width: 640px) {
+  .kb-search {
+    flex: 1 1 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .kb-cat {
+    flex: 1;
+    width: auto;
   }
 }
 

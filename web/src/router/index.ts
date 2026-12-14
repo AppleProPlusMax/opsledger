@@ -1,14 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { getToken } from '@/utils/api';
-import MainLayout from '@/layouts/MainLayout.vue';
-import AssetsView from '@/views/AssetsView.vue';
-import DashboardView from '@/views/DashboardView.vue';
-import HostsView from '@/views/HostsView.vue';
-import KnowledgeView from '@/views/KnowledgeView.vue';
-import LoginView from '@/views/LoginView.vue';
-import MobileAssetView from '@/views/MobileAssetView.vue';
-import SecurityView from '@/views/SecurityView.vue';
-import TicketsView from '@/views/TicketsView.vue';
 
 const router = createRouter({
   history: createWebHistory(),
@@ -16,54 +7,54 @@ const router = createRouter({
     {
       path: '/login',
       name: 'Login',
-      component: LoginView,
+      component: () => import('@/views/LoginView.vue'),
       meta: { public: true, title: '登录' }
     },
     {
       path: '/m/asset/:code',
       name: 'MobileAsset',
-      component: MobileAssetView,
+      component: () => import('@/views/MobileAssetView.vue'),
       meta: { public: true, title: '扫码资产详情与报修' }
     },
     {
       path: '/',
-      component: MainLayout,
+      component: () => import('@/layouts/MainLayout.vue'),
       redirect: '/dashboard',
       children: [
         {
           path: 'dashboard',
           name: 'Dashboard',
-          component: DashboardView,
+          component: () => import('@/views/DashboardView.vue'),
           meta: { title: '运维总览大屏' }
         },
         {
           path: 'hosts',
           name: 'Hosts',
-          component: HostsView,
+          component: () => import('@/views/HostsView.vue'),
           meta: { title: '主机与节点监控' }
         },
         {
           path: 'assets',
           name: 'Assets',
-          component: AssetsView,
+          component: () => import('@/views/AssetsView.vue'),
           meta: { title: '电子固定资产台账' }
         },
         {
           path: 'tickets',
           name: 'Tickets',
-          component: TicketsView,
+          component: () => import('@/views/TicketsView.vue'),
           meta: { title: 'IT 支持与故障工单' }
         },
         {
           path: 'security',
           name: 'Security',
-          component: SecurityView,
+          component: () => import('@/views/SecurityView.vue'),
           meta: { title: '安全基线与机房巡检' }
         },
         {
           path: 'knowledge',
           name: 'Knowledge',
-          component: KnowledgeView,
+          component: () => import('@/views/KnowledgeView.vue'),
           meta: { title: '应急处置与排查 SOP' }
         }
       ]

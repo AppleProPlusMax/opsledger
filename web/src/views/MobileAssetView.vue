@@ -243,7 +243,7 @@ watch(() => route.params.code, loadAsset);
   position: relative;
   max-width: 560px;
   margin: -26px auto 0;
-  padding: 0 14px 24px;
+  padding: 0 14px calc(28px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -282,6 +282,12 @@ watch(() => route.params.code, loadAsset);
   gap: 8px;
   font-size: 13px;
   color: #334155;
+}
+
+@media (max-width: 400px) {
+  .m-meta-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .m-meta-grid span {

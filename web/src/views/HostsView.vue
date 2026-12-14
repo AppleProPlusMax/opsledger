@@ -147,11 +147,11 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
-import * as echarts from 'echarts';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { apiRequest } from '@/utils/api';
-import { areaSeries, baseChartOption } from '@/utils/chart';
+import { areaSeries, baseChartOption, bindChartResize, echarts, type ChartInstance } from '@/utils/chart';
 import { formatLocalTime } from '@/utils/date';
+import { usePolling } from '@/utils/usePolling';
 
 interface HostNode {
   id: number;
@@ -191,9 +191,10 @@ const settingsForm = reactive({
 
 const usageChartEl = ref<HTMLElement | null>(null);
 const netChartEl = ref<HTMLElement | null>(null);
-let usageChart: echarts.ECharts | null = null;
-let netChart: echarts.ECharts | null = null;
-let timer: number | null = null;
+let usageChart: ChartInstance | null = null;
+let netChart: ChartInstance | null = null;
+let stopUsageResize: (() => void) | null = null;
+let stopNetResize: (() => void) | null = null;
 
 const agentCommand = computed(
   () => `export OPSLEDGER_URL="${currentOrigin}"
@@ -246,7 +247,10 @@ async function renderCharts(hostId: number) {
 
     const times = res.metrics.map((m) => formatLocalTime(m.recorded_at));
     if (usageChartEl.value) {
-      if (!usageChart) usageChart = echarts.init(usageChartEl.value);
+      if (!usageChart) {
+        usageChart = echarts.init(usageChartEl.value);
+        stopUsageResize = bindChartResize(usageChartEl.value, () => usageChart);
+      }
       const base = baseChartOption(times, ['CPU %', '内存 %', '磁盘 %'], '{value}%');
       usageChart.setOption({
         ...base,
@@ -259,7 +263,10 @@ async function renderCharts(hostId: number) {
       });
     }
     if (netChartEl.value) {
-      if (!netChart) netChart = echarts.init(netChartEl.value);
+      if (!netChart) {
+        netChart = echarts.init(netChartEl.value);
+        stopNetResize = bindChartResize(netChartEl.value, () => netChart);
+      }
       const rx = res.metrics.map((m) => m.net_rx_kbps);
       const tx = res.metrics.map((m) => m.net_tx_kbps);
       const maxNet = Math.max(0, ...rx, ...tx);
@@ -358,20 +365,15 @@ async function deleteHost(h: HostNode) {
   }
 }
 
-function handleResize() {
-  usageChart?.resize();
-  netChart?.resize();
-}
-
 onMounted(async () => {
   await Promise.all([loadSettings(), loadAll()]);
-  window.addEventListener('resize', handleResize);
-  timer = window.setInterval(loadAll, 15000);
 });
 
+usePolling(loadAll, 15000);
+
 onBeforeUnmount(() => {
-  window.removeEventListener('resize', handleResize);
-  if (timer) window.clearInterval(timer);
+  stopUsageResize?.();
+  stopNetResize?.();
   usageChart?.dispose();
   netChart?.dispose();
 });
@@ -387,7 +389,11 @@ onBeforeUnmount(() => {
 
 @media (max-width: 700px) {
   .hosts-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .host-card {
+    padding: 15px;
   }
 }
 
@@ -423,8 +429,20 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 10px;
   margin-bottom: 8px;
+}
+
+@media (max-width: 640px) {
+  .chart-box {
+    height: 220px;
+  }
+  .chart-title span {
+    display: block;
+    margin-left: 0;
+    margin-top: 2px;
+  }
 }
 
 .host-top {

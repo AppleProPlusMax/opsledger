@@ -9,6 +9,22 @@ export default defineConfig({
       '@': path.resolve(__dirname, 'src')
     }
   },
+  build: {
+    target: 'es2020',
+    cssCodeSplit: true,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (id.includes('echarts') || id.includes('zrender')) return 'vendor-echarts';
+          if (id.includes('element-plus') || id.includes('@element-plus')) return 'vendor-element';
+          if (id.includes('qrcode')) return 'vendor-qrcode';
+          if (id.includes('vue') || id.includes('@vue')) return 'vendor-vue';
+          return undefined;
+        }
+      }
+    }
+  },
   server: {
     port: 5173,
     proxy: {

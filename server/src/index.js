@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import cors from 'cors';
 import express from 'express';
 import { startCollector, stopCollector } from './collector.js';
@@ -17,6 +18,29 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(cors());
 app.use(express.json({ limit: '2mb' }));
+
+// Lightweight gzip compression for JSON payloads >= 1KB
+app.use((req, res, next) => {
+  const accept = String(req.headers['accept-encoding'] || '');
+  if (!accept.includes('gzip')) return next();
+
+  const origJson = res.json.bind(res);
+  res.json = (body) => {
+    if (res.headersSent || res.getHeader('Content-Encoding')) {
+      return origJson(body);
+    }
+    const raw = JSON.stringify(body);
+    if (!raw || raw.length < 1024) {
+      return origJson(body);
+    }
+    const gz = zlib.gzipSync(Buffer.from(raw, 'utf8'));
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Vary', 'Accept-Encoding');
+    return res.send(gz);
+  };
+  next();
+});
 
 app.get('/api/health', (req, res) => {
   res.json({
@@ -39,8 +63,22 @@ app.use('/api', (req, res) => {
 });
 
 if (fs.existsSync(WEB_DIST_DIR)) {
-  app.use(express.static(WEB_DIST_DIR));
+  const assetsDir = path.join(WEB_DIST_DIR, 'assets');
+  if (fs.existsSync(assetsDir)) {
+    app.use('/assets', express.static(assetsDir, { maxAge: '1y', immutable: true }));
+  }
+  app.use(
+    express.static(WEB_DIST_DIR, {
+      maxAge: '1h',
+      setHeaders(res, filePath) {
+        if (filePath.endsWith('.html')) {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
+      }
+    })
+  );
   app.get('*', (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(path.join(WEB_DIST_DIR, 'index.html'));
   });
 }

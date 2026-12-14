@@ -367,12 +367,34 @@ async function handleLogin() {
 @media (max-width: 960px) {
   .login-page {
     grid-template-columns: 1fr;
+    background:
+      radial-gradient(600px 320px at 80% -10%, rgba(99, 102, 241, 0.25), transparent 70%),
+      radial-gradient(500px 260px at 0% 100%, rgba(6, 182, 212, 0.16), transparent 70%),
+      #0b0b1f;
   }
   .hero {
     display: none;
   }
+  .form-side {
+    background: transparent;
+    padding: 24px 16px;
+  }
+  .login-card {
+    background: #fff;
+    padding: 28px 22px;
+    border-radius: 20px;
+    box-shadow: 0 24px 54px rgba(0, 0, 0, 0.35);
+    max-width: 400px;
+  }
   .mobile-brand {
     display: flex;
+    margin-bottom: 22px;
+  }
+  .login-title {
+    font-size: 24px;
+  }
+  .login-sub {
+    margin-bottom: 22px;
   }
 }
 </style>

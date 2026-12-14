@@ -24,7 +24,7 @@
             style="margin-bottom: 16px"
           />
 
-          <el-table :data="baselines" size="small" stripe>
+          <el-table :data="baselines" size="small" stripe class="desktop-table">
             <el-table-column label="编号 / 安全域" width="135">
               <template #default="{ row }">
                 <div class="mono" style="font-weight: 600">{{ row.code }}</div>
@@ -71,6 +71,32 @@
             </el-table-column>
             <el-table-column prop="checked_by" label="核查人" width="80" />
           </el-table>
+
+          <div class="mobile-cards">
+            <div v-for="row in baselines" :key="row.id" class="m-item-card">
+              <div class="m-item-head">
+                <div style="display: flex; align-items: center; gap: 8px">
+                  <span class="mono" style="font-weight: 700; color: var(--ops-primary)">{{ row.code }}</span>
+                  <el-tag size="small" type="info">{{ row.category }}</el-tag>
+                </div>
+                <span class="cell-sub">核查：{{ row.checked_by }}</span>
+              </div>
+              <div class="m-item-title">{{ row.title }}</div>
+              <div class="m-item-meta">{{ row.description }}</div>
+              <code v-if="row.command_hint" class="cmd-hint">{{ row.command_hint }}</code>
+              <div class="m-base-controls">
+                <el-select v-model="row.status" size="small" class="m-base-select" @change="updateBaseline(row)">
+                  <template #prefix>
+                    <span class="status-dot" :class="row.status"></span>
+                  </template>
+                  <el-option label="已达标" value="pass" />
+                  <el-option label="待改进" value="warn" />
+                  <el-option label="未通过" value="fail" />
+                </el-select>
+                <el-input v-model="row.note" size="small" placeholder="核查说明" @blur="updateBaseline(row)" />
+              </div>
+            </div>
+          </div>
         </el-tab-pane>
 
         <el-tab-pane label="机房日常巡检" name="inspections">
@@ -78,7 +104,7 @@
             <el-button type="primary" size="small" icon="Plus" @click="openInspDialog">新增今日巡检记录</el-button>
           </div>
 
-          <el-table :data="inspections" size="small" stripe>
+          <el-table :data="inspections" size="small" stripe class="desktop-table">
             <el-table-column label="日期 / 巡检人" width="108">
               <template #default="{ row }">
                 <div class="mono" style="font-weight: 600">{{ row.inspect_date }}</div>
@@ -113,10 +139,37 @@
               </template>
             </el-table-column>
           </el-table>
+
+          <div class="mobile-cards">
+            <el-empty v-if="inspections.length === 0" description="暂无巡检记录" :image-size="64" />
+            <div v-for="row in inspections" :key="row.id" class="m-item-card">
+              <div class="m-item-head">
+                <div>
+                  <span class="mono" style="font-weight: 600">{{ row.inspect_date }}</span>
+                  <span class="cell-sub" style="margin-left: 8px">{{ row.inspector }}</span>
+                </div>
+                <el-tag size="small" :type="row.result === '正常' ? 'success' : 'warning'">{{ row.result }}</el-tag>
+              </div>
+              <div class="m-item-meta">
+                <span>温湿度：{{ row.temperature }}℃ / {{ row.humidity }}%</span>
+              </div>
+              <div class="insp-tags">
+                <el-tag size="small" :type="inspTagType(row.ups_status)">UPS {{ row.ups_status }}</el-tag>
+                <el-tag size="small" :type="inspTagType(row.ac_status)">空调 {{ row.ac_status }}</el-tag>
+                <el-tag size="small" :type="inspTagType(row.network_status)">网络 {{ row.network_status }}</el-tag>
+                <el-tag size="small" :type="inspTagType(row.backup_status)">备份 {{ row.backup_status }}</el-tag>
+                <el-tag size="small" :type="inspTagType(row.security_status)">门禁 {{ row.security_status }}</el-tag>
+              </div>
+              <div v-if="row.remark" class="m-item-meta">{{ row.remark }}</div>
+              <div class="m-item-actions">
+                <el-button link type="danger" size="small" @click="deleteInspection(row)">删除记录</el-button>
+              </div>
+            </div>
+          </div>
         </el-tab-pane>
 
         <el-tab-pane label="操作审计日志" name="audit">
-          <el-table :data="auditLogs" size="small" stripe>
+          <el-table :data="auditLogs" size="small" stripe class="desktop-table">
             <el-table-column label="操作时间" width="162">
               <template #default="{ row }">
                 <span class="mono time-nowrap">{{ formatLocalDateTime(row.created_at) }}</span>
@@ -132,6 +185,22 @@
             </el-table-column>
             <el-table-column prop="detail" label="变更详情" min-width="135" show-overflow-tooltip />
           </el-table>
+
+          <div class="mobile-cards">
+            <el-empty v-if="auditLogs.length === 0" description="暂无审计日志" :image-size="64" />
+            <div v-for="(row, idx) in auditLogs" :key="row.id || idx" class="m-item-card">
+              <div class="m-item-head">
+                <el-tag size="small" type="primary">{{ row.action }}</el-tag>
+                <span class="mono cell-sub">{{ formatLocalDateTime(row.created_at) }}</span>
+              </div>
+              <div class="m-item-meta">
+                <span>操作人：{{ row.actor }}</span>
+                <span>对象：{{ row.target || '-' }}</span>
+                <span class="mono">IP：{{ cleanIp(row.ip) }}</span>
+              </div>
+              <div v-if="row.detail" style="font-size: 12.5px; color: var(--ops-text-2)">{{ row.detail }}</div>
+            </div>
+          </div>
         </el-tab-pane>
       </el-tabs>
     </div>
@@ -139,27 +208,27 @@
     <el-dialog v-model="inspVisible" title="登记机房日常巡检" width="520px">
       <el-form label-width="95px">
         <el-row :gutter="10">
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="巡检日期">
               <el-date-picker v-model="inspForm.inspect_date" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="巡检人">
               <el-input v-model="inspForm.inspector" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="机房温度(℃)">
               <el-input-number v-model="inspForm.temperature" :step="0.5" style="width: 100%" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="机房湿度(%)">
               <el-input-number v-model="inspForm.humidity" :step="1" style="width: 100%" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="UPS 电源">
               <el-select v-model="inspForm.ups_status" style="width: 100%">
                 <el-option label="正常" value="正常" />
@@ -168,7 +237,7 @@
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="精密空调">
               <el-select v-model="inspForm.ac_status" style="width: 100%">
                 <el-option label="正常" value="正常" />
@@ -177,7 +246,7 @@
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="网络设备">
               <el-select v-model="inspForm.network_status" style="width: 100%">
                 <el-option label="正常" value="正常" />
@@ -186,7 +255,7 @@
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="备份校验">
               <el-select v-model="inspForm.backup_status" style="width: 100%">
                 <el-option label="正常" value="正常" />
@@ -195,7 +264,7 @@
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="门禁安全">
               <el-select v-model="inspForm.security_status" style="width: 100%">
                 <el-option label="正常" value="正常" />
@@ -204,7 +273,7 @@
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="综合结论">
               <el-select v-model="inspForm.result" style="width: 100%">
                 <el-option label="正常" value="正常" />
@@ -460,5 +529,23 @@ onMounted(loadAll);
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+}
+
+.m-base-controls {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+@media (max-width: 640px) {
+  .score-pill {
+    max-width: 100%;
+    flex-wrap: wrap;
+    padding: 6px 12px;
+  }
+  .m-base-controls {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

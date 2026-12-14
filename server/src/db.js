@@ -15,7 +15,9 @@ import { localDaysFromToday } from './utils.js';
 fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 
 export const db = new DatabaseSync(DB_PATH);
-db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+db.exec(
+  'PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -16000;'
+);
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS users (
@@ -179,6 +181,17 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   detail TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS idx_alerts_status
+  ON alerts(status, id DESC);
+CREATE INDEX IF NOT EXISTS idx_tickets_status_priority
+  ON tickets(status, priority, id DESC);
+CREATE INDEX IF NOT EXISTS idx_assets_status
+  ON assets(status);
+CREATE INDEX IF NOT EXISTS idx_assets_warranty
+  ON assets(warranty_date);
+CREATE INDEX IF NOT EXISTS idx_inspections_date
+  ON inspections(inspect_date DESC, id DESC);
 `);
 
 export function hashPasswordLocal(password) {

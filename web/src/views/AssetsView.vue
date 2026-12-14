@@ -12,7 +12,7 @@
       </div>
     </div>
 
-    <div class="kpi-grid" style="margin-bottom: 16px">
+    <div class="kpi-grid span-first" style="margin-bottom: 16px">
       <div
         class="kpi-card is-clickable"
         :class="{ 'is-active': !filters.status && !filters.warranty }"
@@ -75,28 +75,29 @@
         <el-input
           v-model="filters.q"
           placeholder="搜索资产编号 / 设备名 / 型号 / 责任人"
+          prefix-icon="Search"
           clearable
           class="filter-search"
           @keyup.enter="loadAssets"
           @clear="loadAssets"
         />
-        <el-select v-model="filters.category" placeholder="全部类别" clearable style="width: 118px" @change="loadAssets">
+        <el-select v-model="filters.category" placeholder="全部类别" clearable class="filter-select cat" @change="loadAssets">
           <el-option v-for="c in categories" :key="c" :label="c" :value="c" />
         </el-select>
-        <el-select v-model="filters.status" placeholder="全部状态" clearable style="width: 110px" @change="loadAssets">
+        <el-select v-model="filters.status" placeholder="全部状态" clearable class="filter-select status" @change="loadAssets">
           <el-option label="在用" value="in_use" />
           <el-option label="闲置" value="idle" />
           <el-option label="维修中" value="repairing" />
           <el-option label="已报废" value="scrapped" />
         </el-select>
-        <el-select v-model="filters.warranty" placeholder="质保筛选" clearable style="width: 130px" @change="loadAssets">
+        <el-select v-model="filters.warranty" placeholder="质保筛选" clearable class="filter-select warranty" @change="loadAssets">
           <el-option label="90天内将过保" value="expiring" />
           <el-option label="已过保" value="expired" />
         </el-select>
-        <el-button type="primary" plain @click="loadAssets">查询</el-button>
+        <el-button type="primary" plain class="filter-btn" @click="loadAssets">查询</el-button>
       </div>
 
-      <el-table :data="assets" v-loading="loading" stripe size="small">
+      <el-table :data="assets" v-loading="loading" stripe size="small" class="desktop-table">
         <el-table-column type="expand" width="38">
           <template #default="{ row }">
             <div class="expand-detail">
@@ -155,65 +156,104 @@
           </template>
         </el-table-column>
       </el-table>
+
+      <div v-loading="loading" class="mobile-cards">
+        <el-empty v-if="assets.length === 0" description="暂无匹配的资产记录" :image-size="68" />
+        <div v-for="row in assets" :key="row.id" class="m-item-card">
+          <div class="m-item-head">
+            <div class="cell-top">
+              <span class="mono" style="font-weight: 600; color: var(--ops-primary)">{{ row.asset_code }}</span>
+              <el-tag size="small" type="info">{{ row.category }}</el-tag>
+            </div>
+            <el-tag size="small" :type="statusTag(row.status).type">
+              {{ statusTag(row.status).label }}
+            </el-tag>
+          </div>
+          <div class="m-item-title">{{ row.name }}</div>
+          <div class="m-item-meta">
+            <span>{{ row.model }}</span>
+            <span>{{ row.department }} · {{ row.owner || '-' }}</span>
+            <span v-if="row.location">位置：{{ row.location }}</span>
+            <span>
+              质保：{{ row.warranty_date || '-' }}
+              <el-tag
+                v-if="warrantyBadge(row.warranty_date)"
+                size="small"
+                :type="warrantyBadge(row.warranty_date)!.type"
+                style="margin-left: 4px"
+              >
+                {{ warrantyBadge(row.warranty_date)!.label }}
+              </el-tag>
+            </span>
+          </div>
+          <div class="m-item-actions">
+            <el-button link type="primary" size="small" @click="openQrDialog(row)">二维码</el-button>
+            <el-button link type="primary" size="small" @click="openTransferDialog(row)">调拨</el-button>
+            <el-button link type="primary" size="small" @click="openLogsDialog(row)">履历</el-button>
+            <el-button link type="primary" size="small" @click="openEditDialog(row)">编辑</el-button>
+            <el-button link type="danger" size="small" @click="deleteAsset(row)">删除</el-button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Create / Edit Asset Dialog -->
     <el-dialog v-model="formVisible" :title="editingId ? '编辑固定资产' : '新增固定资产'" width="600px">
       <el-form label-width="92px">
         <el-row :gutter="12">
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="资产编号" required>
               <el-input v-model="assetForm.asset_code" :disabled="Boolean(editingId)" placeholder="如 IT-2026-0009" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="设备类别" required>
               <el-select v-model="assetForm.category" style="width: 100%">
                 <el-option v-for="c in categories" :key="c" :label="c" :value="c" />
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="设备名称" required>
               <el-input v-model="assetForm.name" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="品牌型号" required>
               <el-input v-model="assetForm.model" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="序列号">
               <el-input v-model="assetForm.serial_no" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="使用部门">
               <el-input v-model="assetForm.department" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="责任人">
               <el-input v-model="assetForm.owner" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="存放位置">
               <el-input v-model="assetForm.location" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="购入日期">
               <el-date-picker v-model="assetForm.purchase_date" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="过保日期">
               <el-date-picker v-model="assetForm.warranty_date" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="资产状态">
               <el-select v-model="assetForm.status" style="width: 100%">
                 <el-option label="在用" value="in_use" />
@@ -629,6 +669,31 @@ onMounted(loadAssets);
   min-width: 200px;
   max-width: 280px;
 }
+.filter-select.cat {
+  width: 118px;
+}
+.filter-select.status {
+  width: 110px;
+}
+.filter-select.warranty {
+  width: 130px;
+}
+
+@media (max-width: 640px) {
+  .filter-search {
+    flex: 1 1 100%;
+    max-width: 100%;
+  }
+  .filter-select.cat,
+  .filter-select.status,
+  .filter-select.warranty {
+    flex: 1 1 calc(50% - 5px);
+    width: auto;
+  }
+  .filter-btn {
+    width: 100%;
+  }
+}
 
 .expand-detail {
   display: grid;
@@ -696,6 +761,12 @@ onMounted(loadAssets);
   align-items: center;
   gap: 16px;
   padding: 16px;
+}
+@media (max-width: 480px) {
+  .qr-body {
+    flex-direction: column;
+    text-align: center;
+  }
 }
 
 .qr-img {

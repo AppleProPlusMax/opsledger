@@ -128,6 +128,20 @@
       </main>
     </div>
 
+    <!-- Mobile Bottom Tabbar -->
+    <nav class="mobile-tabbar" aria-label="移动端主导航">
+      <router-link
+        v-for="tab in mobileTabs"
+        :key="tab.path"
+        :to="tab.path"
+        class="tab-link"
+        active-class="is-active"
+      >
+        <el-icon :size="19"><component :is="tab.icon" /></el-icon>
+        <span>{{ tab.label }}</span>
+      </router-link>
+    </nav>
+
     <el-dialog v-model="pwdDialogVisible" title="修改管理员密码" width="420px">
       <el-form label-position="top">
         <el-form-item label="当前密码">
@@ -146,7 +160,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { apiRequest, clearAuth, getSavedUser } from '@/utils/api';
@@ -181,6 +195,21 @@ const navGroups = [
   }
 ];
 
+const mobileTabs = [
+  { path: '/dashboard', label: '总览', icon: 'DataAnalysis' },
+  { path: '/hosts', label: '主机', icon: 'Monitor' },
+  { path: '/assets', label: '资产', icon: 'Box' },
+  { path: '/tickets', label: '工单', icon: 'Tickets' },
+  { path: '/security', label: '安全', icon: 'Lock' }
+];
+
+watch(
+  () => route.fullPath,
+  () => {
+    mobileMenuOpen.value = false;
+  }
+);
+
 const routeTitle = computed(() => String(route.meta.title || 'OpsLedger'));
 const avatarText = computed(() => {
   const n = user.value?.displayName || user.value?.username || 'A';
@@ -200,12 +229,19 @@ function tick() {
   const p = (n: number) => String(n).padStart(2, '0');
   nowText.value = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
+function onClockVisibility() {
+  if (!document.hidden) tick();
+}
 onMounted(() => {
   tick();
-  clockTimer = window.setInterval(tick, 1000);
+  clockTimer = window.setInterval(() => {
+    if (!document.hidden) tick();
+  }, 1000);
+  document.addEventListener('visibilitychange', onClockVisibility);
 });
 onBeforeUnmount(() => {
   if (clockTimer) window.clearInterval(clockTimer);
+  document.removeEventListener('visibilitychange', onClockVisibility);
 });
 
 const pwdDialogVisible = ref(false);
@@ -610,6 +646,10 @@ async function submitPassword() {
   display: none;
 }
 
+.mobile-tabbar {
+  display: none;
+}
+
 @media (max-width: 900px) {
   .desktop-only {
     display: none !important;
@@ -617,12 +657,54 @@ async function submitPassword() {
   .mobile-only {
     display: inline-flex;
   }
+  .drawer-sidebar .nav-item {
+    min-height: 44px;
+  }
   .content-wrap {
     padding: 18px 16px 32px;
   }
   .topbar {
     padding: 0 14px;
     height: 58px;
+  }
+}
+
+@media (max-width: 768px) {
+  .content-wrap {
+    padding: 14px 12px calc(76px + env(safe-area-inset-bottom));
+  }
+  .mobile-tabbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: saturate(180%) blur(14px);
+    border-top: 1px solid var(--ops-border);
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.06);
+  }
+  .tab-link {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 46px;
+    border-radius: 10px;
+    text-decoration: none;
+    color: var(--ops-muted);
+    font-size: 11px;
+    font-weight: 500;
+    transition: color 0.15s ease, background 0.15s ease;
+  }
+  .tab-link.is-active {
+    color: var(--ops-primary);
+    background: var(--ops-primary-50);
+    font-weight: 600;
   }
 }
 </style>

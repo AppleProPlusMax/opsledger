@@ -69,14 +69,15 @@
         <el-input
           v-model="keyword"
           placeholder="搜索工单号 / 资产 / 故障 / 报修人"
+          prefix-icon="Search"
           clearable
-          style="width: 280px"
+          class="ticket-search"
           @keyup.enter="loadTickets"
           @clear="loadTickets"
         />
       </div>
 
-      <el-table :data="tickets" v-loading="loading" stripe size="small">
+      <el-table :data="tickets" v-loading="loading" stripe size="small" class="desktop-table">
         <el-table-column type="expand" width="38">
           <template #default="{ row }">
             <div class="expand-detail">
@@ -158,6 +159,62 @@
           <el-empty description="暂无符合条件的工单记录" :image-size="68" />
         </template>
       </el-table>
+
+      <div v-loading="loading" class="mobile-cards">
+        <el-empty v-if="tickets.length === 0" description="暂无符合条件的工单记录" :image-size="68" />
+        <div v-for="row in tickets" :key="row.id" class="m-item-card">
+          <div class="m-item-head">
+            <div class="cell-top">
+              <span class="mono ticket-no">{{ row.ticket_no }}</span>
+              <el-tag size="small" :type="priorityTag(row.priority).type">
+                {{ priorityTag(row.priority).label }}
+              </el-tag>
+            </div>
+            <el-tag size="small" effect="plain" :type="statusTag(row.status).type">
+              {{ statusTag(row.status).label }}
+            </el-tag>
+          </div>
+          <div class="m-item-title">{{ row.title }}</div>
+          <div class="m-item-meta">
+            <span>分类：{{ row.category }}</span>
+            <span v-if="row.asset_code" class="mono asset-chip">{{ row.asset_code }}</span>
+            <span>{{ row.reporter }} · {{ row.department || '-' }}</span>
+            <span v-if="row.phone" class="mono">电话：{{ row.phone }}</span>
+            <span class="mono">{{ formatLocalDateTime(row.created_at) }}</span>
+          </div>
+          <div v-if="row.resolution" class="m-resolution">处置：{{ row.resolution }}</div>
+          <div class="m-item-actions">
+            <el-button
+              v-if="row.status === 'open'"
+              link
+              type="warning"
+              size="small"
+              @click="quickProgress(row, 'in_progress')"
+            >
+              接单
+            </el-button>
+            <el-button
+              v-if="row.status === 'open' || row.status === 'in_progress'"
+              link
+              type="success"
+              size="small"
+              @click="openResolveDialog(row)"
+            >
+              解决
+            </el-button>
+            <el-button
+              v-if="row.status === 'resolved'"
+              link
+              type="info"
+              size="small"
+              @click="quickProgress(row, 'closed')"
+            >
+              归档
+            </el-button>
+            <el-button link type="danger" size="small" @click="deleteTicket(row)">删除</el-button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Create Ticket Dialog -->
@@ -409,10 +466,32 @@ onMounted(loadTickets);
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@media (max-width: 480px) {
+@media (max-width: 640px) {
   .ticket-kpi-grid {
-    grid-template-columns: 1fr;
+    gap: 10px;
   }
+  .filter-bar :deep(.el-radio-group) {
+    max-width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+  }
+  .ticket-search {
+    width: 100%;
+  }
+}
+
+.ticket-search {
+  width: 280px;
+}
+
+.m-resolution {
+  font-size: 12.5px;
+  color: var(--ops-text-2);
+  background: #fff;
+  border: 1px solid var(--ops-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  line-height: 1.5;
 }
 
 .filter-bar {
